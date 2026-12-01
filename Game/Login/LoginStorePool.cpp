@@ -3,7 +3,7 @@
 #include "LoginStorePool.h"
 #include "Assert.h"
 
-// MySQL은 연결을 만든 스레드(main)에서만 스레드별 상태를 자동으로 준비한다 - 연결을 빌려 쓰는 워커는 처음 빌릴 때 직접 준비하고, 스레드가 끝날 때 정리한다
+// MySQL은 연결을 만든 스레드에서만 스레드 상태를 준비한다 - 빌려 쓰는 워커는 처음 빌릴 때 직접 준비한다
 class MysqlThreadScope final
 {
 public:
@@ -44,7 +44,7 @@ DbConn& LoginStorePool::GetStartupDb()
 
 LoginStore* LoginStorePool::Take()
 {
-	static thread_local const MysqlThreadScope tMysqlThread; // 이 스레드가 처음 빌릴 때 한 번
+	static thread_local const MysqlThreadScope tMysqlThread;
 	std::lock_guard<std::mutex> lock(mLock);
 	LoginStore* store = nullptr;
 	if (!mFree.empty())

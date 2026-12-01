@@ -3,8 +3,6 @@
 #include <cstring>
 #include "MonitorLink.h"
 
-// 이 프로젝트는 /utf-8로 컴파일한다 - 한글 문자열 상수가 UTF-8이라 ImGui가 그대로 그린다
-
 template <size_t N>
 static std::string toText(const char (&text)[N])
 {
@@ -39,7 +37,7 @@ void MonitorLink::Stop()
 		mbStopping = true;
 		if (mSock != INVALID_SOCKET)
 		{
-			shutdown(mSock, SD_BOTH); // 받는 스레드의 recv를 깨운다
+			shutdown(mSock, SD_BOTH);
 		}
 	}
 	if (mThread.joinable())
@@ -55,7 +53,7 @@ void MonitorLink::TakeSnapshot(Snapshot* outSnapshot)
 	outSnapshot->bConnected = mbConnected;
 	outSnapshot->Servers = mServers;
 	outSnapshot->Events.assign(mEvents.begin(), mEvents.end());
-	if (outSnapshot->HistoryVersion != mHistoryVersion) // 기록은 수만 행일 수 있다 - 바뀌었을 때만 복사(매 프레임 락 안에서 복사하지 않게)
+	if (outSnapshot->HistoryVersion != mHistoryVersion) // 기록은 수만 행일 수 있다 - 바뀌었을 때만 복사
 	{
 		outSnapshot->History = mHistory;
 		outSnapshot->HistoryVersion = mHistoryVersion;
@@ -173,7 +171,7 @@ bool MonitorLink::connectAndHello()
 	{
 		return false;
 	}
-	// 비블록 connect + 짧은 select 반복 - 모니터 PC가 꺼졌거나 방화벽이 버리면 블록 connect는 약 21초 걸리고, 그동안 창을 닫으면 Stop이 기다린다
+	// 비블록 connect - 블록이면 응답 없는 주소에 약 21초 걸리고 그동안 창을 닫으면 Stop이 기다린다
 	u_long bNonBlocking = 1;
 	ioctlsocket(sock, FIONBIO, &bNonBlocking);
 	bool bOk = (connect(sock, reinterpret_cast<const SOCKADDR*>(&addr), sizeof(addr)) == 0);
@@ -197,10 +195,10 @@ bool MonitorLink::connectAndHello()
 			bOk = FD_ISSET(sock, &writeSet) != 0;
 			break;
 		}
-		WSASetLastError(WSAEWOULDBLOCK); // 시간만 지남 - 다시 기다린다
+		WSASetLastError(WSAEWOULDBLOCK);
 	}
 	bNonBlocking = 0;
-	ioctlsocket(sock, FIONBIO, &bNonBlocking); // 받기는 받는 스레드가 블록으로(Stop은 shutdown으로 깨운다)
+	ioctlsocket(sock, FIONBIO, &bNonBlocking);
 	{
 		std::lock_guard<std::mutex> lock(mLock);
 		if (!bOk || mbStopping)
@@ -224,7 +222,7 @@ bool MonitorLink::connectAndHello()
 			return false;
 		}
 	}
-	// 첫 답은 키 결과. 키가 틀리면 모니터가 답한 직후 끊어(RST) 답이 사라질 수 있다 - 그때는 끊김으로만 보인다
+	// 키가 틀리면 모니터가 답한 직후 RST로 끊어 답이 사라질 수 있다 - 그때는 끊김으로만 보인다
 	PacketHeader resHeader{};
 	MonHelloRes res{};
 	if (!recvAll(reinterpret_cast<char*>(&resHeader), PACKET_HEADER_SIZE) || resHeader.Len != sizeof(res) || !recvAll(reinterpret_cast<char*>(&res), sizeof(res))
@@ -239,7 +237,7 @@ bool MonitorLink::connectAndHello()
 	{
 		std::lock_guard<std::mutex> lock(mLock);
 		mStatus = "키가 맞지 않음(db.cfg의 monitorKey) - 10초 뒤 다시 시도";
-		mRetryMs = KEY_RETRY_MS; // 모니터 콘솔에 "키 틀림"이 2초마다 쌓이지 않게
+		mRetryMs = KEY_RETRY_MS;
 		return false;
 	}
 	std::lock_guard<std::mutex> lock(mLock);
@@ -363,7 +361,7 @@ ServerView& MonitorLink::getServerLocked(const std::string& name)
 
 void MonitorLink::closeSocket()
 {
-	std::lock_guard<std::mutex> lock(mLock); // 순서는 항상 mLock → mSendLock(RequestHistory·onPacket과 같게)
+	std::lock_guard<std::mutex> lock(mLock); // 순서는 항상 mLock → mSendLock
 	std::lock_guard<std::mutex> sendLock(mSendLock);
 	if (mSock != INVALID_SOCKET)
 	{

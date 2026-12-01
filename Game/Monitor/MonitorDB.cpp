@@ -7,8 +7,8 @@
 
 enum : int64_t
 {
-	SAMPLE_KEEP_SEC = 7 * 24 * 3600,  // 1초 원본 보관(설계 4-3)
-	MINUTE_KEEP_SEC = 90 * 24 * 3600, // 1분 요약·이벤트 보관
+	SAMPLE_KEEP_SEC = 7 * 24 * 3600,
+	MINUTE_KEEP_SEC = 90 * 24 * 3600,
 };
 
 static std::string toNumber(const double value)
@@ -18,7 +18,7 @@ static std::string toNumber(const double value)
 	return buf;
 }
 
-// 이벤트 글은 모니터가 만든 것뿐이지만 따옴표·역슬래시가 SQL을 깨지 않게
+// 따옴표·역슬래시가 SQL을 깨지 않게
 static std::string escapeText(const std::string& text)
 {
 	std::string out;
@@ -115,13 +115,13 @@ void MonitorDB::MakeSaveSQL(const MonSaveBatch& batch, const int64_t nowSec, std
 	}
 	if (batch.bRetention)
 	{
-		// 서버 이름마다 나눠 지운다 - 기본 키가 (server, ts)라 server를 함께 주어야 키의 앞부분으로 범위만 읽는다(ts만 주면 표 전체를 훑는다)
+		// 서버 이름마다 지운다 - 기본 키가 (server, ts)라 ts만 주면 표 전체를 훑는다
 		std::vector<std::string> names;
 		for (const MonAgentRows& agent : batch.Agents)
 		{
 			names.push_back(agent.Name);
 		}
-		names.push_back("monitor"); // 모니터 자신의 이벤트(DB 저장 실패 등)
+		names.push_back("monitor");
 		for (const std::string& name : names)
 		{
 			Assert(IsValidName(name), "MakeSaveSQL: 확인하지 않은 서버 이름");

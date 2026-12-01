@@ -9,7 +9,7 @@
 
 enum : int32_t
 {
-	LOGIN_TIMEOUT_MS = 10000, // 해시·RSA 키 쌍 만들기가 수십 ms씩이라 넉넉히 - 로그인 서버가 바쁘면 대기열에서 기다린다
+	LOGIN_TIMEOUT_MS = 10000,
 };
 
 static bool sendAll(const SOCKET sock, const char* data, const int size)
@@ -42,7 +42,6 @@ static bool recvAll(const SOCKET sock, char* outData, const int size)
 	return true;
 }
 
-// 라이브러리 헤더(길이 2바이트)를 붙여 보낸다
 static bool sendPacket(const SOCKET sock, const void* data, const size_t size)
 {
 	if (size > MAX_PAYLOAD_SIZE)
@@ -94,7 +93,6 @@ static SOCKET connectTo(const LoginServerAddr& addr)
 	return sock;
 }
 
-// 임시 공개 키 주고받기 - 서버 서명이 미리 가진 공개 키와 맞아야 통로가 준비된다
 static eLoginCall handshake(const SOCKET sock, const LoginServerAddr& addr, LoginChannel* outChannel)
 {
 	Assert(outChannel != nullptr, "handshake: outChannel이 null");
@@ -120,7 +118,6 @@ static bool sendSecure(const SOCKET sock, LoginChannel& channel, const void* dat
 	return channel.Seal(data, size, &sealed) && sendPacket(sock, sealed.data(), sealed.size());
 }
 
-// 응답 하나를 받아 풀고, 길이가 size와 같으면 outRes에 담는다
 static bool recvSecure(const SOCKET sock, LoginChannel& channel, void* outRes, const size_t size)
 {
 	std::string sealed;
@@ -130,24 +127,21 @@ static bool recvSecure(const SOCKET sock, LoginChannel& channel, void* outRes, c
 	{
 		MemCpy(outRes, plain.data(), size);
 	}
-	SecureZeroMemory(plain.data(), plain.size()); // 세션 키가 들어 있을 수 있다
+	SecureZeroMemory(plain.data(), plain.size());
 	return bOk;
 }
 
 template <size_t N>
 static void copyField(char (&outField)[N], const std::string& value)
 {
-	// 칸보다 길면 잘라 넣는다(서버가 길이를 검사해 거절한다). 0으로 시작해 짧으면 널로 끝난다
 	MemCpy(outField, value.data(), (value.size() < N) ? value.size() : N);
 }
 
-// 가입 응답은 확인을 보내지 않는다
 static void sendAckIfNeeded(const SOCKET, LoginChannel&, const RegisterRes&)
 {
 }
 
-// 로그인 성공 응답(세션 키)을 받았다고 알린다 - 서버는 이것을 받거나 loginAckSec이 지나면 끊는다.
-// 보내기가 실패해도 세션 키는 이미 받았다(서버가 기한으로 끊는다)
+// 서버는 이것을 받거나 loginAckSec이 지나면 끊는다. 보내기가 실패해도 세션 키는 이미 받았다
 static void sendAckIfNeeded(const SOCKET sock, LoginChannel& channel, const AuthRes& res)
 {
 	if (res.Type == eLoginType::AuthRes && res.Result == eAuthResult::Ok)
@@ -157,7 +151,6 @@ static void sendAckIfNeeded(const SOCKET sock, LoginChannel& channel, const Auth
 	}
 }
 
-// 접속 → 키 나누기 → 요청 하나 → 응답 하나 → (로그인 성공이면 확인) → 끊기
 template <typename Req, typename Res>
 static eLoginCall exchange(const LoginServerAddr& addr, Req& req, Res* outRes)
 {
@@ -184,7 +177,7 @@ static eLoginCall exchange(const LoginServerAddr& addr, Req& req, Res* outRes)
 
 bool LoadServerPublicKey(const char* path, uint8_t (&outKey)[RSA_MODULUS_LEN])
 {
-	// 줄마다 읽어 "//" 주석 줄은 건너뛰고, 줄 맨 앞이 serverPublicKey인 줄만 본다(주석 속 같은 이름에 걸리지 않게)
+	// 줄 맨 앞이 serverPublicKey인 줄만 본다 - 주석 속 같은 이름에 걸리지 않게
 	std::ifstream file(path);
 	std::string line;
 	bool bFound = false;
@@ -285,7 +278,7 @@ bool RequestAuthTampered(const LoginServerAddr& addr, const std::string& account
 		SecureZeroMemory(req.Password, sizeof(req.Password));
 		if (bSealed)
 		{
-			sealed[RSA_MODULUS_LEN / 2] ^= 1; // 잠근 요청 가운데 한 바이트를 바꾼다 - 클라 서명이 맞지 않아야 한다
+			sealed[RSA_MODULUS_LEN / 2] ^= 1;
 			std::string reply;
 			bClosedWithoutAnswer = sendPacket(sock, sealed.data(), sealed.size()) && !recvPacket(sock, &reply);
 		}
@@ -294,13 +287,12 @@ bool RequestAuthTampered(const LoginServerAddr& addr, const std::string& account
 	return bClosedWithoutAnswer;
 }
 
-// 서버가 끊을 때까지 기다린다 - 끊기면 걸린 ms, 무엇이든 받았거나 시간 초과(LOGIN_TIMEOUT_MS)면 -1
 static int32_t waitServerClose(const SOCKET sock)
 {
 	const ULONGLONG start = GetTickCount64();
 	char byte = 0;
 	const int ret = recv(sock, &byte, 1, 0);
-	const bool bClosed = (ret == 0) || (ret == SOCKET_ERROR && WSAGetLastError() != WSAETIMEDOUT); // FIN 또는 RST
+	const bool bClosed = (ret == 0) || (ret == SOCKET_ERROR && WSAGetLastError() != WSAETIMEDOUT);
 	return bClosed ? static_cast<int32_t>(GetTickCount64() - start) : -1;
 }
 
@@ -326,7 +318,6 @@ static bool sendAuthReq(const SOCKET sock, LoginChannel& channel, const std::str
 	return bSent;
 }
 
-// 첫 요청(가입 또는 로그인)을 보내고 성공 응답을 받았는지
 static bool succeedFirstRequest(const SOCKET sock, LoginChannel& channel, const std::string& accountID, const std::string& password, const eStateProbe probe)
 {
 	bool bOk = false;
@@ -345,7 +336,6 @@ static bool succeedFirstRequest(const SOCKET sock, LoginChannel& channel, const 
 	return bOk;
 }
 
-// 첫 요청이 성공한 뒤 보낼 것 - 아무것도 안 보내는 경우는 true
 static bool sendProbe(const SOCKET sock, LoginChannel& channel, const std::string& accountID, const std::string& password, const eStateProbe probe)
 {
 	bool bSent = true;
@@ -389,7 +379,6 @@ int32_t ProbeLoginState(const LoginServerAddr& addr, const std::string& accountI
 	return closedMs;
 }
 
-// HelloServer를 보내고 HelloClient를 받기만 한다(확인은 부르는 쪽이)
 static bool exchangeHello(const SOCKET sock, LoginChannel* outChannel, HelloClient* outHello)
 {
 	Assert(outChannel != nullptr && outHello != nullptr, "exchangeHello: out 매개변수가 null");
@@ -420,8 +409,7 @@ LoginSignatureCheck CheckLoginSignatures(const LoginServerAddr& addr, const std:
 		result.bOtherHelloRejected = !channelB.FinishClient(helloA, addr.SignPublicKey);
 		if (channelA.FinishClient(helloA, addr.SignPublicKey))
 		{
-			// 요청 둘을 보내고 응답 둘을 잠근 채로 받는다 - 비밀번호가 짧은 가입 요청(거절 응답, 연결은 Ready 그대로)
-			// 로그인 요청은 틀리면 그 연결에서 다음 요청을 받지 않아(FailSent) 응답 둘을 받을 수 없다
+			// 로그인 요청은 틀리면 다음 요청을 받지 않아(FailSent) 응답 둘을 받을 수 없다 - 그래서 가입 요청으로
 			std::string responses[2];
 			bool bGot = true;
 			for (std::string& response : responses)
@@ -429,7 +417,7 @@ LoginSignatureCheck CheckLoginSignatures(const LoginServerAddr& addr, const std:
 				RegisterReq req{};
 				req.Type = eLoginType::RegisterReq;
 				copyField(req.AccountID, accountID);
-				copyField(req.Password, std::string("x")); // PASSWORD_MIN_LEN보다 짧다 - 가입되지 않는다
+				copyField(req.Password, std::string("x"));
 				bGot = bGot && sendSecure(sockA, channelA, &req, sizeof(req)) && recvPacket(sockA, &response);
 				SecureZeroMemory(req.Password, sizeof(req.Password));
 			}
@@ -437,7 +425,7 @@ LoginSignatureCheck CheckLoginSignatures(const LoginServerAddr& addr, const std:
 			if (bGot && channelA.Open(responses[0].data(), responses[0].size(), &plain))
 			{
 				result.bConnected = true;
-				result.bReplayRejected = !channelA.Open(responses[0].data(), responses[0].size(), &plain); // 1번 자리에 0번 응답
+				result.bReplayRejected = !channelA.Open(responses[0].data(), responses[0].size(), &plain);
 				result.bNextAccepted = channelA.Open(responses[1].data(), responses[1].size(), &plain);
 			}
 			SecureZeroMemory(plain.data(), plain.size());

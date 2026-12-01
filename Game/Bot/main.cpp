@@ -20,13 +20,8 @@
 
 #pragma comment(lib, "ws2_32.lib")
 
-// 장시간 시험용 봇 - 계정마다 스레드 하나로 로그인 서버 → 게임 서버 입장 → 채팅 → 가끔 스스로 끊고 다시 들어가기를 반복한다
 // 사용: GameBot.exe <봇 수> <시간(초)> [아이디 접두어] [게임 서버 IP] [포트] [로그인 서버 포트] [chat|churn] [로그인 서버 IP] [nodelay]
-// chat(기본) = 입장 → 채팅 → 가끔 스스로 끊기. churn = 입장하자마자 끊고 바로 다시(입장 폭주 - 채팅 안 함)
-// 5초마다 [lat] 줄: 그 구간에 돌아온 내 채팅의 왕복 시간(보낸 때 → 방송을 받은 때, ms) p50·p99·최대와 입장 수
-// 처음에 한 번 가입하고(이미 있으면 그대로), 접속할 때마다 로그인 서버에서 세션 키를 받아 게임 서버에 들어간다
-// 판정에 쓰는 값: 예상밖끊김(입장한 뒤 봇이 끊지 않았는데 서버가 끊음), 프로토콜오류(모르는 종류·길이, 풀리지 않는 암호문, 내 채팅의 순서·누락),
-// 인증실패(가입·로그인 서버 실패) - 모두 0이어야 한다
+// chat = 입장 → 채팅 → 가끔 스스로 끊기, churn = 입장하자마자 끊고 다시(입장 폭주)
 
 using Clock = std::chrono::steady_clock;
 
@@ -34,7 +29,7 @@ enum : int32_t
 {
 	MAX_BOT = 600,
 	SELECT_WAIT_MS = 50,
-	RECONNECT_MIN_SEC = 30, // 스스로 끊는 간격 - 3분 시험에서도 다시 들어가기를 여러 번 지나게
+	RECONNECT_MIN_SEC = 30,
 	RECONNECT_MAX_SEC = 90,
 };
 
@@ -44,25 +39,24 @@ struct Stats
 	std::atomic<int64_t> ChatSent{ 0 };
 	std::atomic<int64_t> ChatReceived{ 0 };
 	std::atomic<int64_t> SelfDisconnects{ 0 };
-	std::atomic<int64_t> UnexpectedClose{ 0 }; // 판정
-	std::atomic<int64_t> ProtocolErrors{ 0 };  // 판정
-	std::atomic<int64_t> AuthFails{ 0 };       // 판정 - 가입·로그인 서버 실패
-	std::atomic<int64_t> EntryClosed{ 0 };     // 입장 요청 뒤 응답 전에 서버가 끊음 - 게임 서버는 입장 실패면 응답 없이 끊는다. 스스로 끊은 직후 다시 들어오면
-	                                           // 이전 접속이 정리 중이라 "이미 접속 중"으로 끊길 수 있어 판정에 넣지 않는다(진짜 실패는 서버 통계 입장확인실패로 본다)
+	std::atomic<int64_t> UnexpectedClose{ 0 };
+	std::atomic<int64_t> ProtocolErrors{ 0 };
+	std::atomic<int64_t> AuthFails{ 0 };
+	// 입장 응답 전 끊김은 판정에 넣지 않는다 - 스스로 끊은 직후 재입장은 이전 접속이 정리 중이라 끊길 수 있다
+	std::atomic<int64_t> EntryClosed{ 0 };
 	std::atomic<int64_t> Connected{ 0 };
 };
 
 static Stats sStats;
 static std::atomic<bool> sbStop = false;
-// 내 채팅이 돌아오기까지(ms, 5초마다 [lat] 줄로 비움), churn 모드 = 입장하자마자 끊고 다시 들어가기(채팅 안 함)
 static std::mutex sLatLock;
 static std::vector<double> sLatMs;
 static bool sbChurn = false;
-static bool sbNoDelay = false; // 게임 서버 연결에 TCP_NODELAY(Nagle 끔) - 9번째 인자 nodelay
+static bool sbNoDelay = false;
 static std::string sIP = "127.0.0.1";
 static int sPort = 33000;
-static LoginServerAddr sLoginAddr; // IP·포트·서버 고정 공개 키(server_public.cfg)
-static const char BOT_PASSWORD[] = "bot-password"; // 봇 계정의 비밀번호(시험용)
+static LoginServerAddr sLoginAddr;
+static const char BOT_PASSWORD[] = "bot-password";
 
 static bool sendRaw(const SOCKET sock, const char* data, const int len)
 {
@@ -79,7 +73,6 @@ static bool sendRaw(const SOCKET sock, const char* data, const int len)
 	return true;
 }
 
-// 헤더(길이 2바이트)를 붙여 보낸다
 static bool sendPayload(const SOCKET sock, const void* payload, const size_t len)
 {
 	char buf[PACKET_HEADER_SIZE + MAX_PAYLOAD_SIZE];
@@ -135,7 +128,6 @@ private:
 
 	void connectAndEnter()
 	{
-		// 로그인 서버에서 세션 키를 받는다(별도 접속) - 30초 안에 게임 서버에 들어가야 한다
 		AuthRes auth{};
 		if (RequestAuth(sLoginAddr, mID, BOT_PASSWORD, &auth) != eLoginCall::Ok || auth.Result != eAuthResult::Ok)
 		{
@@ -168,7 +160,6 @@ private:
 		mNextExpectedSeq = 0;
 		mSentAt.clear();
 		mSelfDisconnectAt = Clock::now() + std::chrono::seconds(randInt(RECONNECT_MIN_SEC, RECONNECT_MAX_SEC));
-		// ① 접속하자마자 Hello(평문) - 입장 요청은 Challenge(SeqNumber 시작값)를 받은 뒤(onChallenge). 세션 키는 그때까지만 보관한다
 		copyPendingKey(auth.SessionKey);
 		mAccountNo = auth.AccountNo;
 		SecureZeroMemory(auth.SessionKey, sizeof(auth.SessionKey));
@@ -183,7 +174,6 @@ private:
 		memcpy(mPendingKey, key, sizeof(mPendingKey));
 	}
 
-	// ③ Challenge를 받으면 시작값으로 키를 정하고 입장 요청(통일 모양)을 보낸다. 보내기·받기를 이 봇의 스레드 하나가 하므로 키 객체 하나로 두 방향을 센다
 	void onChallenge(const Challenge& challenge)
 	{
 		std::string packet;
@@ -192,7 +182,6 @@ private:
 		mbWaitChallenge = false;
 		sendPayload(mSock, packet.data(), packet.size());
 	}
-	// bSelf: 봇이 스스로 끊음(아니면 서버가 끊은 것)
 	void closeSocket(const bool bSelf)
 	{
 		if (mSock == INVALID_SOCKET)
@@ -214,7 +203,6 @@ private:
 		mReconnectAt = Clock::now() + std::chrono::milliseconds(sbChurn ? randInt(0, 200) : randInt(500, 2000));
 	}
 
-	// 받은 것을 모두 꺼내 처리한다(최대 SELECT_WAIT_MS 기다림)
 	void pump()
 	{
 		fd_set readSet;
@@ -231,12 +219,12 @@ private:
 		{
 			if (!mbLoggedIn)
 			{
-				++sStats.EntryClosed; // 입장 실패 - 서버가 응답 없이 끊었다. 잠시 뒤 로그인 서버부터 다시
+				++sStats.EntryClosed;
 				fprintf(stderr, "[bot] %s 입장 요청 뒤 서버가 끊음(입장 실패)\n", mID.c_str());
 			}
 			else
 			{
-				++sStats.UnexpectedClose; // 봇이 끊지 않았는데 끊김
+				++sStats.UnexpectedClose;
 				fprintf(stderr, "[bot] %s 서버가 끊음(입장 뒤, 보낸 채팅 %llu)\n", mID.c_str(), static_cast<unsigned long long>(mSentSeq));
 			}
 			closeSocket(false);
@@ -258,7 +246,6 @@ private:
 			{
 				break;
 			}
-			// Challenge만 평문, 그 뒤는 모두 통일 모양(SeqNumber·태그 확인). 입장에 실패하면 서버는 응답 없이 끊는다
 			const char* const body = mRecvBuf.data() + pos + PACKET_HEADER_SIZE;
 			if (mbWaitChallenge)
 			{
@@ -282,7 +269,7 @@ private:
 				std::string plain;
 				if (!mCipher.OpenPacket(body, header.Len, &type, &plain))
 				{
-					++sStats.ProtocolErrors; // 서버 메시지의 SeqNumber·태그가 틀림 - 정상이면 0
+					++sStats.ProtocolErrors;
 					fprintf(stderr, "[bot] %s 서버 메시지를 풀지 못함(입장 %d, 길이 %u)\n", mID.c_str(), mbSecure ? 1 : 0, static_cast<unsigned>(header.Len));
 					closeSocket(true);
 					return;
@@ -307,19 +294,19 @@ private:
 			memcpy(&res, body.data(), sizeof(res));
 			if (res.Result != eLoginResult::Ok)
 			{
-				++sStats.ProtocolErrors; // 서버는 실패를 응답하지 않고 끊는다 - 실패 응답은 오지 않는다
+				++sStats.ProtocolErrors;
 				fprintf(stderr, "[bot] %s 입장 응답이 성공이 아님(결과 %d)\n", mID.c_str(), static_cast<int>(res.Result));
 				closeSocket(true);
 				return;
 			}
 			mbSecure = true;
 			mbLoggedIn = true;
-			mLastSendAt = Clock::now(); // 하트비트 간격은 입장한 때부터
+			mLastSendAt = Clock::now();
 			++sStats.Logins;
 			if (sbChurn)
 			{
 				++sStats.SelfDisconnects;
-				closeSocket(true); // churn - 입장만 반복
+				closeSocket(true);
 				return;
 			}
 		}
@@ -330,7 +317,7 @@ private:
 			++sStats.ChatReceived;
 			if (strncmp(notify.SenderID, mID.c_str(), ACCOUNT_ID_LEN) == 0)
 			{
-				// 내 채팅 - 보낸 순서대로 빠짐없이 돌아와야 한다(본문 = 보낸 번호). 방 락 안에서 방송하므로 내 것끼리 순서가 바뀌지 않는다
+				// 내 채팅은 보낸 순서대로 빠짐없이 돌아와야 한다(서버가 방 락 안에서 방송)
 				const uint64_t seq = std::strtoull(std::string(notify.Text, static_cast<size_t>(chatTextLen)).c_str(), nullptr, 10);
 				if (seq != mNextExpectedSeq)
 				{
@@ -354,7 +341,6 @@ private:
 			fprintf(stderr, "[bot] %s 모르는 패킷 type=%u len=%zu\n", mID.c_str(), static_cast<unsigned>(type), body.size());
 		}
 	}
-	// 입장한 뒤 0.5–3초마다 채팅 하나 - 본문은 이 접속에서 보낸 번호(돌아온 것으로 순서를 본다)
 	void act()
 	{
 		const Clock::time_point now = Clock::now();
@@ -366,7 +352,6 @@ private:
 		}
 		if (mbLoggedIn && now >= mLastSendAt + std::chrono::seconds(HEARTBEAT_INTERVAL_SEC))
 		{
-			// 마지막 송신 뒤 하트비트 간격이 지났다 - 채팅을 쉬는 동안에도 서버가 유휴 기한으로 끊지 않게(채팅이 0.5–3초마다라 보통은 오지 않는다)
 			std::string heartbeat;
 			mCipher.SealPacket(eGameType::Heartbeat, nullptr, 0, &heartbeat);
 			sendPayload(mSock, heartbeat.data(), heartbeat.size());
@@ -394,23 +379,22 @@ private:
 	SOCKET mSock = INVALID_SOCKET;
 	std::string mRecvBuf;
 	bool mbLoggedIn = false;
-	ChannelCipher mCipher;          // 입장 요청부터 세션 키 하나로 - 이 봇의 스레드만 쓰고 보내는·받는 SeqNumber를 따로 센다
-	bool mbSecure = false;          // 입장 성공 응답을 받음 - 그 뒤 보내기·받기는 통일 모양
-	bool mbWaitChallenge = false;   // Hello를 보내고 Challenge를 기다림
-	uint8_t mPendingKey[SESSION_KEY_LEN] = {}; // Challenge를 받을 때까지만 보관
+	ChannelCipher mCipher;
+	bool mbSecure = false;
+	bool mbWaitChallenge = false;
+	uint8_t mPendingKey[SESSION_KEY_LEN] = {};
 	uint64_t mAccountNo = 0;
-	uint64_t mSentSeq = 0;          // 이 접속에서 보낸 채팅 수
-	uint64_t mNextExpectedSeq = 0;  // 돌아올 내 다음 채팅 번호
-	std::deque<Clock::time_point> mSentAt; // 보낸 채팅의 시각(돌아오는 순서 = 보낸 순서)
+	uint64_t mSentSeq = 0;
+	uint64_t mNextExpectedSeq = 0;
+	std::deque<Clock::time_point> mSentAt;
 	Clock::time_point mNextActAt = Clock::now();
-	Clock::time_point mLastSendAt = Clock::now(); // 입장 뒤 마지막으로 보낸 시각 - 하트비트 간격을 센다
+	Clock::time_point mLastSendAt = Clock::now();
 	Clock::time_point mReconnectAt = Clock::now();
 	Clock::time_point mSelfDisconnectAt = Clock::now();
 };
 
 static void printStats(const char* tag)
 {
-	// 행동 = 보낸 채팅(장시간 시험이 매 분 늘어나는지로 멈춤을 본다)
 	printf("%s 접속=%lld 로그인=%lld 행동=%lld 받은채팅=%lld 스스로끊음=%lld 예상밖끊김=%lld 프로토콜오류=%lld 인증실패=%lld 입장거절끊김=%lld\n",
 		tag, sStats.Connected.load(), sStats.Logins.load(), sStats.ChatSent.load(), sStats.ChatReceived.load(), sStats.SelfDisconnects.load(),
 		sStats.UnexpectedClose.load(), sStats.ProtocolErrors.load(), sStats.AuthFails.load(), sStats.EntryClosed.load());
@@ -428,10 +412,9 @@ static double getPercentile(const std::vector<double>& sorted, const int perMill
 	return sorted[(std::min)(sorted.size() - 1, sorted.size() * perMille / 1000)];
 }
 
-// 전체 채팅 왕복 분포 - 백분위와 구간별 개수(5초 구간의 p99는 표본이 100개 안팎이라 사실상 최대값이라 따로 본다)
 static void printLatencyDistribution(std::vector<double>& samples)
 {
-	std::vector<double>& s = samples; // 정렬한다
+	std::vector<double>& s = samples;
 	if (s.empty())
 	{
 		printf("[lat-all] n=0\n");
@@ -469,9 +452,9 @@ int main(int argc, char* argv[])
 	sPort = (argc > 5) ? atoi(argv[5]) : sPort;
 	sLoginAddr.IP = sIP;
 	sLoginAddr.Port = (argc > 6) ? atoi(argv[6]) : 33002;
-	sbChurn = (argc > 7) && strcmp(argv[7], "churn") == 0; // chat(기본) 또는 churn
-	sLoginAddr.IP = (argc > 8) ? argv[8] : sIP;          // 로그인 서버가 다른 PC면 - 기본은 게임 서버와 같은 IP
-	sbNoDelay = (argc > 9) && strcmp(argv[9], "nodelay") == 0; // TCP_NODELAY 비교용 - 기본은 OS 기본(Nagle 켬)
+	sbChurn = (argc > 7) && strcmp(argv[7], "churn") == 0;
+	sLoginAddr.IP = (argc > 8) ? argv[8] : sIP;
+	sbNoDelay = (argc > 9) && strcmp(argv[9], "nodelay") == 0;
 	printf("[bot] 게임 서버 연결 TCP_NODELAY %s\n", sbNoDelay ? "켬" : "끔(Nagle)");
 	if (!InitCrypto() || !LoadServerPublicKey("server_public.cfg", sLoginAddr.SignPublicKey))
 	{
@@ -491,17 +474,17 @@ int main(int argc, char* argv[])
 	for (int i = 0; i < botCnt; ++i)
 	{
 		threads.emplace_back(runBot, i, prefix);
-		std::this_thread::sleep_for(std::chrono::milliseconds(20)); // 한꺼번에 몰리지 않게
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
 	const Clock::time_point start = Clock::now();
 	const Clock::time_point end = start + std::chrono::seconds(durationSec);
 	int64_t lastLogins = 0;
-	std::vector<double> allLat; // 첫 구간 뒤 전체 채팅 왕복 - 끝에 [lat-all] 한 줄
-	bool bFirstWindow = true;   // 첫 구간(입장 중)은 전체 분포에서 뺀다 - 시각이 아니라 횟수로(PC가 멈춰 첫 sleep이 길어져도 맞게)
+	std::vector<double> allLat;
+	// 첫 구간(입장 중)은 시각이 아니라 횟수로 뺀다 - PC가 멈춰 첫 sleep이 길어져도 맞게
+	bool bFirstWindow = true;
 	while (Clock::now() < end)
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(5));
-		// 5초 구간의 내 채팅 왕복 시간과 입장 수
 		std::vector<double> lat;
 		{
 			std::lock_guard<std::mutex> lock(sLatLock);

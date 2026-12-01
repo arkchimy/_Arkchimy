@@ -5,9 +5,6 @@
 #include <utility>
 #include "Assert.h"
 
-// 메모리 복사·초기화와 할당을 한 곳으로 모은다 - 할당자를 바꾸거나 검사를 넣을 때 여기만 고친다
-// memcpy/memset/memmove/ZeroMemory, new/delete, std::make_unique는 직접 쓰지 않는다(CODING_STANDARD.md)
-
 inline void MemCpy(void* dest, const void* src, const size_t size)
 {
 	Assert(size == 0 || (dest != nullptr && src != nullptr), "MemCpy: 대상 또는 원본이 nullptr");
@@ -38,7 +35,7 @@ void Delete(T* ptr)
 	delete ptr;
 }
 
-// 원소를 기본 생성한다 - char 같은 기본 타입은 값을 채우지 않는다(new T[count]와 같음)
+// 기본 타입은 값을 채우지 않는다(new T[count]와 같음)
 template <typename T>
 T* NewArray(const size_t count)
 {
@@ -51,7 +48,6 @@ void DeleteArray(T* ptr)
 	delete[] ptr;
 }
 
-// std::unique_ptr이 New로 만든 것을 Delete로 지우게 하는 삭제자 - 함수가 있으므로 구조체가 아니라 클래스
 class Deleter
 {
 public:

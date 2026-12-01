@@ -7,7 +7,7 @@ static_assert(sizeof(uint8_t[SESSION_KEY_LEN]) == CHANNEL_KEY_LEN, "세션 키�
 
 bool InitCrypto()
 {
-	return sodium_init() >= 0; // 1이면 이미 됨
+	return sodium_init() >= 0;
 }
 
 void MakeEnterRequest(const uint8_t (&sessionKey)[SESSION_KEY_LEN], const uint64_t startSeq, const uint64_t accountNo, ChannelCipher* outCipher, std::string* outPacket)
@@ -15,7 +15,7 @@ void MakeEnterRequest(const uint8_t (&sessionKey)[SESSION_KEY_LEN], const uint64
 	Assert(outCipher != nullptr && outPacket != nullptr, "MakeEnterRequest: outCipher 또는 outPacket이 null");
 	outCipher->SetKey(sessionKey, false, startSeq);
 	const LoginReqBody body{ accountNo };
-	outCipher->SealPacket(eGameType::LoginReq, &body, sizeof(body), outPacket); // 클라 방향 SeqNumber = 시작값
+	outCipher->SealPacket(eGameType::LoginReq, &body, sizeof(body), outPacket);
 }
 
 bool OpenEnterRequest(const uint8_t (&sessionKey)[SESSION_KEY_LEN], const uint64_t startSeq, const uint64_t helloAccountNo,
@@ -25,7 +25,7 @@ bool OpenEnterRequest(const uint8_t (&sessionKey)[SESSION_KEY_LEN], const uint64
 	outCipher->SetKey(sessionKey, true, startSeq);
 	eGameType type = eGameType::Hello;
 	std::string body;
-	bool bOk = outCipher->OpenPacket(packet, packetLen, &type, &body) // SeqNumber·태그가 틀리면(키가 다름·바뀜·다른 연결) 실패
+	bool bOk = outCipher->OpenPacket(packet, packetLen, &type, &body)
 		&& type == eGameType::LoginReq && body.size() == sizeof(LoginReqBody);
 	if (bOk)
 	{

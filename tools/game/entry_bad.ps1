@@ -1,5 +1,5 @@
 ﻿# 게임 서버 ↔ 클라 입장 비정상 시험 - 테스트 케이스 portfolio/verification/게임서버_입장_비정상_테스트케이스.docx 3판(H·E·R·S·M 26개)
-# 구조: ① Hello [type | AccountNo] 평문 → ② Challenge [type | SeqNumber 시작값] 평문 → ③ 입장 요청부터 통일 모양 [type | SeqNumber] + 암호문 + 태그
+# 구조: ① Hello [type | AccountNo] 평문 → ② Challenge [type | SeqNumber 시작값] 평문 → ③ 입장 요청부터 암호화 패킷 [type | SeqNumber] + 암호문 + 태그
 # 잘못된 바이트는 이 스크립트가 소켓으로 직접 보내고, 암호가 필요한 입장 요청은 클라 시험 명령 enterdump로 만든다(받은 시작값을 넣어)
 # 판정은 게임 서버 통계의 증가분(입장확인실패·입장거절·잘못된패킷·입장기한끊김)과 Redis 키로 한다 - 응답 없이 끊으므로 클라는 이유를 모른다
 # 시험 동안 server.cfg entryLimitSec를 5초로 줄인다(H-01·H-02). 끝나면 되돌린다
@@ -191,7 +191,7 @@ try
 	$p3 = [byte[]]$p.Clone(); [Array]::Copy([BitConverter]::GetBytes([uint64]$s3), 0, $p3, 4, 8)   # R-03 SeqNumber만 자기 연결 값으로
 	Send-Bytes $atk3 $p3; $r3 = Wait-Closed $atk3
 	$keyBefore = Test-KeyExists $k.No
-	Send-Bytes $real $p; $realRes = Read-Some $real 2000                         # 진짜 연결 입장 - 입장 응답(통일 모양 27 + 헤더 2)
+	Send-Bytes $real $p; $realRes = Read-Some $real 2000                         # 진짜 연결 입장 - 입장 응답(암호화 패킷 27 + 헤더 2)
 	$realOk = ($realRes.State -eq 'data' -and $realRes.Bytes.Length -eq 29 -and $realRes.Bytes[2] -eq 4)
 	$atk1 = New-Raw; $null = Get-StartSeq $atk1 $k.No; Send-Bytes $atk1 $p; $r1 = Wait-Closed $atk1 # R-01 진짜가 들어간 뒤 다시
 	$d = Get-Deltas

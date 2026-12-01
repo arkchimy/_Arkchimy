@@ -11,7 +11,7 @@
 
 enum : int32_t
 {
-	AGENT_RECONNECT_MS = 5000,     // 연결 실패·끊김 뒤 다시 붙기까지
+	AGENT_RECONNECT_MS = 5000,
 	AGENT_CONNECT_TIMEOUT_MS = 1000,
 };
 
@@ -20,7 +20,6 @@ static int64_t toInt64(const FILETIME& time)
 	return (static_cast<int64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
 }
 
-// 고정 길이 칸에 넣는다 - 넘치면 잘라 널로 끝나게
 template <size_t N>
 static void copyText(char (&outText)[N], const std::string& text)
 {
@@ -32,7 +31,7 @@ static int64_t getUnixMs()
 {
 	FILETIME now;
 	GetSystemTimeAsFileTime(&now);
-	constexpr int64_t UNIX_EPOCH_100NS = 116444736000000000LL; // 1601-01-01 → 1970-01-01
+	constexpr int64_t UNIX_EPOCH_100NS = 116444736000000000LL;
 	return (toInt64(now) - UNIX_EPOCH_100NS) / 10000;
 }
 
@@ -51,7 +50,8 @@ bool MonitorAgent::LoadConfig(const char* serverCfgPath, const char* dbCfgPath, 
 	{
 		serverCfg->Get("monitorHost", config.Host);
 		serverCfg->Get("monitorPort", config.Port);
-		serverCfg->Get(nameKey, config.Name); // 없으면 main이 넣은 기본 이름 - 같은 종류의 서버가 여럿이면 서로 다르게(같은 이름이면 모니터가 옛 연결을 끊는다)
+		// 같은 종류의 서버가 여럿이면 이름을 다르게 - 같은 이름이면 모니터가 옛 연결을 끊는다
+		serverCfg->Get(nameKey, config.Name);
 	}
 	if (config.Port < 0 || config.Port > UINT16_MAX)
 	{
@@ -113,7 +113,7 @@ void MonitorAgent::FillProcessValues(MonSample* outSample)
 	FILETIME sysKernel;
 	FILETIME sysUser;
 	GetSystemTimes(&sysIdle, &sysKernel, &sysUser);
-	const int64_t total = toInt64(sysKernel) + toInt64(sysUser); // 커널 시간은 유휴를 포함한다
+	const int64_t total = toInt64(sysKernel) + toInt64(sysUser);
 	sample.Raw[RAW_SYS_TOTAL_100NS] = total;
 	sample.Raw[RAW_SYS_BUSY_100NS] = total - toInt64(sysIdle);
 
@@ -197,7 +197,7 @@ void MonitorAgent::PrintLog()
 void MonitorAgent::addLog(const std::string& line)
 {
 	std::lock_guard<std::mutex> lock(mLock);
-	if (mLog.size() < 4096) // 아무도 PrintLog를 부르지 않아도 끝없이 늘지 않게
+	if (mLog.size() < 4096)
 	{
 		mLog += line + "\n";
 	}
@@ -225,7 +225,7 @@ void MonitorAgent::run()
 		{
 			if (!connectOnce())
 			{
-				mNextConnectTick = GetTickCount64() + AGENT_RECONNECT_MS; // 실패한 때부터 5초
+				mNextConnectTick = GetTickCount64() + AGENT_RECONNECT_MS;
 			}
 		}
 		if (mSock != INVALID_SOCKET && !sendPacket(sample))
@@ -241,7 +241,7 @@ void MonitorAgent::run()
 	{
 		const MonBye bye{ eMonType::Bye };
 		sendPacket(bye);
-		shutdown(mSock, SD_SEND); // FIN - 모니터가 Bye를 읽은 뒤 끊김을 보게(바로 RST면 Bye가 버려질 수 있다)
+		shutdown(mSock, SD_SEND); // FIN - 바로 RST면 모니터가 Bye를 읽기 전에 버려질 수 있다
 		closeSocket();
 	}
 }
@@ -252,7 +252,7 @@ bool MonitorAgent::connectOnce()
 	SOCKADDR_IN addr{};
 	addr.sin_family = AF_INET;
 	addr.sin_port = htons(static_cast<u_short>(mConfig.Port));
-	inet_pton(AF_INET, mConfig.Host.c_str(), &addr.sin_addr); // 형식은 LoadConfig에서 확인했다
+	inet_pton(AF_INET, mConfig.Host.c_str(), &addr.sin_addr);
 	mSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (mSock == INVALID_SOCKET)
 	{
@@ -286,7 +286,7 @@ bool MonitorAgent::connectOnce()
 		return false;
 	}
 	addLog("[monitor] 모니터 " + mConfig.Host + ":" + std::to_string(mConfig.Port) + " 연결");
-	mbReported = false; // 다음 실패는 다시 알린다
+	mbReported = false;
 	return true;
 }
 template <typename T>
@@ -301,8 +301,7 @@ bool MonitorAgent::sendPacket(const T& body)
 
 bool MonitorAgent::sendAll(const char* data, const int32_t len)
 {
-	// 비블록 소켓 - 커널 송신 버퍼가 가득 차면(모니터가 오래 읽지 않음) 일부만 나가거나 WSAEWOULDBLOCK. 둘 다 연결을 버린다
-	// (일부만 나간 패킷의 나머지를 붙들고 있으면 1초 통계 스레드를 기다리게 하거나 다음 표본과 섞인다)
+	// 다 못 보내면 연결을 버린다 - 나머지를 붙들면 통계 스레드를 기다리게 하거나 다음 표본과 섞인다
 	const int ret = send(mSock, data, len, 0);
 	if (ret != len)
 	{

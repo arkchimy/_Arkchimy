@@ -13,10 +13,8 @@
 
 #pragma comment(lib, "ws2_32.lib")
 
-// 운영 툴(설계 3-5) - 차단·해제를 게임 서버의 운영자 포트로 명령한다(메모리와 DB를 서버가 함께 고친다)
-// 명령 하나를 보내고 답 하나를 받는 단순한 구조(받는 스레드 없음). 2026-11-20 범위 축소로 회수·로그 조회는 지웠다
+// 운영 툴 - 차단·해제를 게임 서버의 운영자 포트로 명령한다(메모리와 DB를 서버가 함께 고친다)
 
-// 고정 길이 칸에 넣는다 - 넘치면 잘라 널로 끝나게
 template <size_t N>
 static void copyText(char (&outText)[N], const std::string& text)
 {
@@ -62,7 +60,6 @@ static bool sendPacket(const SOCKET sock, const T& body)
 	return sendAll(sock, buf, sizeof(buf));
 }
 
-// 답 하나를 받아 T로 꺼낸다 - 길이·종류가 맞지 않거나 끊기면 false
 template <typename T>
 static bool recvPacket(const SOCKET sock, const eAdminType type, T* outPacket)
 {
@@ -103,7 +100,6 @@ int main(int argc, char* argv[])
 	const char* ip = (argc > 1) ? argv[1] : "127.0.0.1";
 	const int port = (argc > 2) ? atoi(argv[2]) : 33001;
 
-	// 서버와 같은 db.cfg에서 운영자 키만 읽는다(DB에는 접속하지 않는다)
 	utility::stDebug debug;
 	const std::unique_ptr<utility::Parser> parser = utility::Parser::CreateParser("db.cfg", debug);
 	std::string adminKey;
@@ -155,7 +151,7 @@ int main(int argc, char* argv[])
 			req.Type = eAdminType::BanReq;
 			std::string accountID;
 			in >> accountID;
-			// 분을 못 읽으면 0(= 해제)이 되어 차단이 풀린다 - 차단은 숫자로만 된 1분 이상만("1h"처럼 섞이면 거절), 해제는 unban으로만
+			// 분을 못 읽으면 0(해제)이 되어 차단이 풀린다 - 숫자로만 된 1 이상만 받는다
 			if (cmd == "ban")
 			{
 				std::string minutes;

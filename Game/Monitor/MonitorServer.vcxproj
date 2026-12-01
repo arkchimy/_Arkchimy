@@ -54,7 +54,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\Protocol;$(ProjectDir)..\Server;$(ProjectDir)..\..\_lib\CrushDump_lib;$(MySqlDir)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\Protocol;$(ProjectDir)..\Server;$(ProjectDir)..\..\_lib\CrashDump_lib;$(MySqlDir)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -73,7 +73,7 @@
       <ConformanceMode>true</ConformanceMode>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\Protocol;$(ProjectDir)..\Server;$(ProjectDir)..\..\_lib\CrushDump_lib;$(MySqlDir)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\Protocol;$(ProjectDir)..\Server;$(ProjectDir)..\..\_lib\CrashDump_lib;$(MySqlDir)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>

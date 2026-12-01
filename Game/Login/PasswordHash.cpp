@@ -25,7 +25,7 @@ bool PasswordHasher::Hash(const std::string& password, std::string* outHash) con
 	unsigned char mac[crypto_auth_hmacsha256_BYTES];
 	pepperPassword(password, mac);
 	char hash[crypto_pwhash_STRBYTES];
-	// crypto_pwhash_str은 libsodium 기본 알고리즘을 쓴다 - 기본값이 바뀌어도 Argon2id 1.3이 되도록 알고리즘을 직접 지정하는 함수를 쓴다
+	// 기본값이 바뀌어도 Argon2id 1.3이 되게 알고리즘을 직접 지정한다
 	const bool bOk = crypto_pwhash_str_alg(hash, reinterpret_cast<const char*>(mac), sizeof(mac), mConfig.OpsLimit, mConfig.MemLimit,
 		crypto_pwhash_ALG_ARGON2ID13) == 0;
 	sodium_memzero(mac, sizeof(mac));

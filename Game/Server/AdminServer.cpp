@@ -9,10 +9,9 @@
 
 enum : int32_t
 {
-	ADMIN_AUTH_LIMIT_MS = 5000, // 접속 후 이 안에 운영자 키가 와야 한다
+	ADMIN_AUTH_LIMIT_MS = 5000,
 };
 
-// 고정 길이 칸 → 문자열(널이 없어도 칸 밖을 읽지 않게)
 template <size_t N>
 static std::string toText(const char (&text)[N])
 {
@@ -83,7 +82,7 @@ void AdminServer::OnRecv(const uint64_t id, const char* payload, const int32_t l
 	MemCpy(&type, payload, sizeof(type));
 	if (type != eAdminType::LoginReq && !isAuthed(id))
 	{
-		Disconnect(id); // 키 확인 전 명령
+		Disconnect(id);
 		return;
 	}
 	switch (type)
@@ -95,7 +94,7 @@ void AdminServer::OnRecv(const uint64_t id, const char* payload, const int32_t l
 		onBanReq(id, payload, len);
 		break;
 	default:
-		Disconnect(id); // 모르는 종류
+		Disconnect(id);
 		break;
 	}
 }
@@ -115,7 +114,8 @@ void AdminServer::onLoginReq(const uint64_t id, const char* payload, const int32
 	if (!bOk)
 	{
 		printf("[admin] 운영자 키 틀림 - 끊음\n");
-		Disconnect(id); // 결과가 나가지 않을 수 있다(SendPacket 직후 Disconnect) - 운영 툴은 끊김으로도 실패를 안다
+		// SendPacket 직후 Disconnect라 결과가 나가지 않을 수 있다 - 운영 툴은 끊김으로도 실패를 안다
+		Disconnect(id);
 		return;
 	}
 	std::lock_guard<std::mutex> lock(mLock);
@@ -135,7 +135,7 @@ void AdminServer::onBanReq(const uint64_t id, const char* payload, const int32_t
 	printf("[admin] 제재 요청 %s %d분\n", accountID.c_str(), req.Minutes);
 	mGame->AdminBan(accountID, req.Minutes, [this, id](const AdminBanRes& res)
 		{
-			SendPacket(id, reinterpret_cast<const char*>(&res), sizeof(res)); // DB 스레드에서 - 운영 툴이 그사이 끊겼으면 버려진다
+			SendPacket(id, reinterpret_cast<const char*>(&res), sizeof(res));
 		});
 }
 
@@ -160,7 +160,7 @@ void AdminServer::runAuthWatch()
 		for (const uint64_t sessionID : expired)
 		{
 			printf("[admin] 인증 기한 초과 - 끊음\n");
-			Disconnect(sessionID); // 이미 끊겼거나 칸이 다른 세션으로 바뀐 ID면 아무 일도 안 한다
+			Disconnect(sessionID);
 		}
 		lock.lock();
 	}
@@ -174,7 +174,7 @@ bool AdminServer::isAuthed(const uint64_t id)
 
 AdminServer::Slot& AdminServer::getSlot(const uint64_t id)
 {
-	const uint32_t index = static_cast<uint32_t>(id); // 세션 ID의 하위 32비트가 인덱스
+	const uint32_t index = static_cast<uint32_t>(id);
 	Assert(index < mSlots.size(), "slotOf: 인덱스 범위 밖 - 생성자의 maxSession과 Start의 MaxSession이 다름");
 	return mSlots[index];
 }

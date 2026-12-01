@@ -1,4 +1,4 @@
-﻿#include <WinSock2.h> // Windows.h보다 먼저 - 아래 헤더들이 Windows.h를 끌어오기 전에
+﻿#include <WinSock2.h> // Windows.h보다 먼저
 #include <atomic>
 #include <conio.h>
 #include <cstdio>
@@ -12,9 +12,8 @@
 #include "ParserLib.h"
 
 #pragma comment(lib, "ws2_32.lib")
-#pragma comment(lib, "winmm.lib") // timeGetTime
+#pragma comment(lib, "winmm.lib")
 
-// client.cfg를 읽는다. 필수 키: port와 역할별 세션 수 중 하나 이상
 static bool loadConfig(const char* path, ClientConfig* outConfig)
 {
 	utility::stDebug debug;
@@ -49,8 +48,6 @@ static bool loadConfig(const char* path, ClientConfig* outConfig)
 	return true;
 }
 
-// 1초마다 진행 상황 출력 - 누적 값이라 마지막 줄로 판정한다(미수신은 지금 값 - 일시정지하면 0이 되어야 한다)
-// 다음 출력 시각을 1초씩 더해 가며 그때까지 잔다 - Sleep(1000)을 반복하면 출력에 걸린 시간만큼 조금씩 밀린다
 static void runStatLoop(const EchoClient& client, const std::atomic<bool>& bStatRunning)
 {
 	const ClientStat& stat = client.GetStat();
@@ -60,7 +57,7 @@ static void runStatLoop(const EchoClient& client, const std::atomic<bool>& bStat
 	while (bStatRunning)
 	{
 		const DWORD now = timeGetTime();
-		if (static_cast<int32_t>(nextTime - now) > 0) // 넘어감(49.7일)에도 맞도록 부호 있는 차이로 비교
+		if (static_cast<int32_t>(nextTime - now) > 0)
 		{
 			Sleep(nextTime - now);
 		}
@@ -83,7 +80,7 @@ static void runStatLoop(const EchoClient& client, const std::atomic<bool>& bStat
 			client.IsPaused() ? " [일시정지]" : "",
 			stat.ConnectedCnt.load(),
 			batch - lastBatch,
-			pendingBytes / MSG_SIZE, // 메시지 중간까지만 받은 경우가 있어 바이트도 함께
+			pendingBytes / MSG_SIZE,
 			pendingBytes,
 			stat.ConnectCnt.load(),
 			stat.ConnectFailCnt.load(),
@@ -95,7 +92,7 @@ static void runStatLoop(const EchoClient& client, const std::atomic<bool>& bStat
 			stat.StallMinMs.load(),
 			stat.StallMaxMs.load(),
 			stat.UnexpectedCloseCnt.load());
-		fflush(stdout); // 출력을 파일로 받을 때 줄마다 내보낸다 - 클라가 죽어도 마지막 줄까지 남게
+		fflush(stdout);
 		lastBatch = batch;
 	}
 }
@@ -116,13 +113,14 @@ int main()
 		return 1;
 	}
 
-	// 타이머 해상도를 1ms로 - 기본(약 15.6ms)이면 select 스레드의 Sleep(1)이 실제로 약 15.6ms를 자서, 세션 하나가 묶음마다 그만큼 기다린다
+	// 타이머 해상도 1ms - 기본(약 15.6ms)이면 Sleep(1)이 실제로 약 15.6ms를 잔다
 	timeBeginPeriod(1);
 
 	EchoClient client;
 	if (!client.Start(config))
 	{
-		printf("[main] 클라 시작 실패 - IP 형식(%s) 확인\n", config.IP.c_str()); // 시작하지 못한 채 Q를 누르면 통계가 모두 0이라 PASS로 보이므로 여기서 끝낸다
+		// 시작하지 못한 채 끝나면 통계가 모두 0이라 PASS로 보이므로 여기서 끝낸다
+		printf("[main] 클라 시작 실패 - IP 형식(%s) 확인\n", config.IP.c_str());
 		timeEndPeriod(1);
 		WSACleanup();
 		return 1;
@@ -152,13 +150,12 @@ int main()
 		Sleep(100);
 	}
 
-	client.Stop(); // 정상 세션은 진행 중인 묶음의 응답까지 받은 뒤 닫고 select 스레드가 끝난다
+	client.Stop();
 	bStatRunning = false;
 	statThread.join();
-	timeEndPeriod(1); // timeBeginPeriod와 짝 - 시스템 전체 타이머 설정이라 되돌린다
+	timeEndPeriod(1); // 시스템 전체 타이머 설정이라 되돌린다
 
-	// 실패: 정상 세션이 서버에게 먼저 끊김, 종료할 때 응답·끊김이 끝까지 안 옴, 역할이 있는데 한 번도 해내지 못함(아무 일도 안 한 것을 통과로 보지 않게 - 묶음 0, 송신 정체 끊김 0)
-	// 불일치는 select 스레드가 그 자리에서 멈춘다. 송신 정체 끊김 수가 서버 송신정체끊김과 같은지는 서버 출력과 비교한다
+	// 실패: 정상 세션이 먼저 끊김, 종료 때 응답이 끝까지 안 옴, 역할이 있는데 한 번도 해내지 못함(아무 일도 안 한 것을 통과로 보지 않게)
 	const bool bDidWork = (config.NormalCnt == 0 || stat.BatchCnt > 0) && (config.SendStallCnt == 0 || stat.StallClosedCnt > 0);
 	const bool bPass = (stat.UnexpectedCloseCnt == 0 && stat.ShutdownTimeoutCnt == 0 && bDidWork);
 	printf("[result] %s 접속=%lld 묶음=%lld FIN=%lld RST=%lld 비정상헤더 보냄=%lld 끊김확인=%lld 보내기실패=%lld 송신정체 끊김확인=%lld 걸린시간=%lld-%lldms 예상밖끊김=%lld 종료대기초과=%lld\n",

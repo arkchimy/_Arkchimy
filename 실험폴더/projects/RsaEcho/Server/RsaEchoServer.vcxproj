@@ -13,8 +13,8 @@
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
     <Keyword>Win32Proj</Keyword>
-    <ProjectGuid>{a4e7c2d1-3b5f-4e8a-9d26-1c0f7b3e5a41}</ProjectGuid>
-    <RootNamespace>AesEchoServer</RootNamespace>
+    <ProjectGuid>{7b1e4c2a-5d3f-4a8e-9c61-2f0b8d4e6a11}</ProjectGuid>
+    <RootNamespace>RsaEchoServer</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
@@ -50,7 +50,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;RSA_ECHO_PROFILE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\..\_lib\ProfilerLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\CrushDump_lib;$(ProjectDir)..\Protocol;$(ProjectDir)..\..\RsaEcho\Protocol;$(ProjectDir)..\..\RsaEcho\Server;$(ProjectDir)..\..\Game\Protocol;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\..\_lib\NetworkLib;$(ProjectDir)..\..\..\..\_lib\ProtocolLib;$(ProjectDir)..\..\..\..\_lib\ProfilerLib;$(ProjectDir)..\..\..\..\_lib\ParserLib;$(ProjectDir)..\..\..\..\_lib\CrashDump_lib;$(ProjectDir)..\Protocol;$(ProjectDir)..\..\..\..\Game\Protocol;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -66,7 +66,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;RSA_ECHO_PROFILE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\_lib\NetworkLib;$(ProjectDir)..\..\_lib\ProtocolLib;$(ProjectDir)..\..\_lib\ProfilerLib;$(ProjectDir)..\..\_lib\ParserLib;$(ProjectDir)..\..\_lib\CrushDump_lib;$(ProjectDir)..\Protocol;$(ProjectDir)..\..\RsaEcho\Protocol;$(ProjectDir)..\..\RsaEcho\Server;$(ProjectDir)..\..\Game\Protocol;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\..\..\_lib\NetworkLib;$(ProjectDir)..\..\..\..\_lib\ProtocolLib;$(ProjectDir)..\..\..\..\_lib\ProfilerLib;$(ProjectDir)..\..\..\..\_lib\ParserLib;$(ProjectDir)..\..\..\..\_lib\CrashDump_lib;$(ProjectDir)..\Protocol;$(ProjectDir)..\..\..\..\Game\Protocol;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -74,30 +74,29 @@
     </Link>
   </ItemDefinitionGroup>  <ItemGroup>
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="AesEchoServer.cpp" />
-    <ClCompile Include="..\..\Game\Protocol\LoginCrypto.cpp" />
-    <ClCompile Include="..\..\RsaEcho\Server\ReusableKeyPool.cpp" />
-    <ClCompile Include="..\Protocol\AesGcm.cpp" />
+    <ClCompile Include="RsaEchoServer.cpp" />
+    <ClCompile Include="..\..\..\..\Game\Protocol\LoginCrypto.cpp" />
+    <ClCompile Include="ReusableKeyPool.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="AesEchoServer.h" />
-    <ClInclude Include="..\Protocol\AesEchoProtocol.h" />
-    <ClInclude Include="..\Protocol\AesGcm.h" />
-    <ClInclude Include="..\..\RsaEcho\Protocol\RsaEchoProtocol.h" />
-    <ClInclude Include="..\..\Game\Protocol\LoginCrypto.h" />
-    <ClInclude Include="..\..\RsaEcho\Server\ReusableKeyPool.h" />
+    <ClInclude Include="RsaEchoServer.h" />
+    <ClInclude Include="..\Protocol\RsaEchoProtocol.h" />
+    <ClInclude Include="..\..\..\..\Game\Protocol\LoginCrypto.h" />
+    <ClInclude Include="ReusableKeyPool.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="server.cfg" />
+    <None Include="rsa_echo.cfg.example" />
+    <None Include="rsa_echo_public.cfg.example" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\_lib\ParserLib\ParserLib.vcxproj">
+    <ProjectReference Include="..\..\..\..\_lib\ParserLib\ParserLib.vcxproj">
       <Project>{b183c971-d2ec-4ed7-a9d3-ea3223690087}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\..\_lib\ProfilerLib\ProfilerLib.vcxproj">
+    <ProjectReference Include="..\..\..\..\_lib\ProfilerLib\ProfilerLib.vcxproj">
       <Project>{37fd2d6e-211f-4270-83b6-f31b32b74dbf}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\..\_lib\NetworkLib\NetworkLib.vcxproj">
+    <ProjectReference Include="..\..\..\..\_lib\NetworkLib\NetworkLib.vcxproj">
       <Project>{3f2a9c14-7b6e-4d1a-9e55-2c8d4a6f1b30}</Project>
     </ProjectReference>
   </ItemGroup>

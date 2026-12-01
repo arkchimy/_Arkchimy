@@ -9,16 +9,16 @@
 
 enum : int32_t
 {
-	AUTH_LIMIT_MS = 5000,          // 접속 후 이 안에 키가 와야 한다
-	RECENT_EVENT_CNT = 40,         // 새로 붙은 보는 쪽에 보낼 이벤트 수
-	UNSAVED_ROW_MAX = 30 * 60,     // 서버 하나의 저장 대기 상한(30분) - DB가 오래 멈추면 오래된 것부터 버린다(설계 4-3)
+	AUTH_LIMIT_MS = 5000,
+	RECENT_EVENT_CNT = 40,
+	UNSAVED_ROW_MAX = 30 * 60, // DB가 오래 멈추면 오래된 것부터 버린다
 	HISTORY_ROW_MAX = MON_HISTORY_ROWS * MON_HISTORY_PACKETS,
-	MIN_ELAPSED_MS = 200,          // 이보다 짧은 간격의 표본은 기준으로만(나눗셈이 작은 흔들림을 몇 배로 키우지 않게)
-	FLUSH_INTERVAL_MS = 60 * 1000, // 1분에 한 번 묶어서 저장(설계 4-3) - 모니터 PC 시계가 뒤로 가도 멈추지 않게 단조 시각으로 잰다
+	MIN_ELAPSED_MS = 200, // 이보다 짧은 간격의 표본은 기준으로만 - 나눗셈이 작은 흔들림을 키우지 않게
+	FLUSH_INTERVAL_MS = 60 * 1000, // 모니터 PC 시계가 뒤로 가도 멈추지 않게 단조 시각으로 잰다
 	RETENTION_INTERVAL_MS = 60 * 60 * 1000,
-	UNSAVED_EVENT_MAX = 10000,     // DB가 오래 멈췄을 때 저장 대기 이벤트 상한
+	UNSAVED_EVENT_MAX = 10000,
 };
-constexpr int64_t HISTORY_SEC_MAX = 100000000000LL; // 밖에서 오는 시각 범위의 상한(서기 5000년쯤) - 뺄셈이 넘치지 않게
+constexpr int64_t HISTORY_SEC_MAX = 100000000000LL; // 밖에서 오는 시각의 상한 - 뺄셈이 넘치지 않게
 
 static int64_t getUnixMs()
 {
@@ -42,8 +42,7 @@ static void copyText(char (&outText)[N], const std::string& text)
 	MemCpy(outText, text.data(), (text.size() < N) ? text.size() : N - 1);
 }
 
-// 소스의 한글 문자열 상수는 실행 문자 집합(CP949)으로 컴파일된다 - 콘솔에는 그대로 찍고, DB(utf8mb4)와 보는 쪽(ImGui)에는 UTF-8로 바꿔 보낸다
-// (CP949 그대로 넣으면 MySQL이 잘못된 UTF-8로 보고 글을 잘라 빈 문자열이 된다)
+// 소스의 한글 상수는 CP949라 DB·보는 쪽에는 UTF-8로 바꿔 보낸다 - 그대로 넣으면 MySQL이 글을 잘라 빈 문자열이 된다
 static std::string toUtf8(const std::string& text)
 {
 	const int wideLen = MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
@@ -55,7 +54,7 @@ static std::string toUtf8(const std::string& text)
 	return utf8;
 }
 
-// UTF-8을 고정 칸에 - 넘치면 글자 중간에서 자르지 않게 이어지는 바이트(10xxxxxx) 앞에서 자른다
+// 넘치면 UTF-8 글자 중간에서 자르지 않게 이어지는 바이트 앞에서 자른다
 template <size_t N>
 static void copyUtf8(char (&outText)[N], const std::string& utf8)
 {
@@ -84,11 +83,11 @@ static const char* toString(const eServerState state)
 	}
 }
 
-// 이전 표본과 이번 표본으로 1초 값 - 누적치가 줄었으면(서버를 다시 시작) false: 호출하는 쪽이 기준만 바꾼다
+// 누적치가 줄었으면(서버 재시작) false - 호출하는 쪽이 기준만 바꾼다
 static bool computeRate(const eServerKind kind, const MonSample& prev, const MonSample& cur, MonRateRow* outRow)
 {
 	Assert(outRow != nullptr, "computeRate: outRow가 nullptr");
-	const int64_t elapsedMs = cur.MonoMs - prev.MonoMs; // 단조 시각 - 서버 PC 시계를 맞춰(w32tm) 벽시계가 건너뛰어도 초당 값이 튀지 않게
+	const int64_t elapsedMs = cur.MonoMs - prev.MonoMs; // 단조 시각 - 벽시계가 건너뛰어도 초당 값이 튀지 않게
 	if (elapsedMs < MIN_ELAPSED_MS || cur.Raw[RAW_ACCEPT] < prev.Raw[RAW_ACCEPT] || cur.Raw[RAW_PROC_CPU_100NS] < prev.Raw[RAW_PROC_CPU_100NS])
 	{
 		return false;
@@ -105,7 +104,6 @@ static bool computeRate(const eServerKind kind, const MonSample& prev, const Mon
 	v[MON_SYS_AVAIL_MB] = static_cast<float>(cur.Raw[RAW_SYS_AVAIL_MB]);
 	v[MON_SESSION] = static_cast<float>(cur.Raw[RAW_SESSION]);
 
-	// 누적 칸 → 초당 칸(같은 순서)
 	constexpr int32_t RATE_PAIRS[][2] = {
 		{ RAW_ACCEPT, MON_ACCEPT_PS }, { RAW_RECV_PACKET, MON_RECV_PACKET_PS }, { RAW_SEND_PACKET, MON_SEND_PACKET_PS },
 		{ RAW_RECV_BYTES, MON_RECV_KB_PS }, { RAW_SEND_BYTES, MON_SEND_KB_PS }, { RAW_OVERFLOW, MON_OVERFLOW_PS },
@@ -150,7 +148,7 @@ bool MonitorServer::StartMonitor(const NetConfig& config)
 		return false;
 	}
 	mNextFlushTick = GetTickCount64() + FLUSH_INTERVAL_MS;
-	mNextRetentionTick = GetTickCount64() + FLUSH_INTERVAL_MS; // 첫 저장 때 한 번, 그 뒤 1시간마다
+	mNextRetentionTick = GetTickCount64() + FLUSH_INTERVAL_MS;
 	mTick.Start(1000, std::bind(&MonitorServer::onTick, this));
 	return true;
 }
@@ -167,7 +165,8 @@ void MonitorServer::Shutdown()
 			return;
 		}
 		mbShutdown = true;
-		batch = takeBatchLocked(INT64_MAX); // 남은 행 모두 - 앞 묶음이 아직 DB 대기열에 있어도 대기열은 순서대로라 그 뒤에 들어간다
+		// 앞 묶음이 아직 DB 대기열에 있어도 대기열은 순서대로라 그 뒤에 들어간다
+		batch = takeBatchLocked(INT64_MAX);
 	}
 	if (batch != nullptr)
 	{
@@ -195,7 +194,7 @@ void MonitorServer::OnRelease(const uint64_t id)
 			agent.SessionID = 0;
 			if (agent.State == eServerState::Online)
 			{
-				agent.State = eServerState::NoResponse; // Bye 없이 끊김 - 죽었거나 망이 끊겼다
+				agent.State = eServerState::NoResponse;
 				addEventLocked(agent.Name, "연결 끊김(Bye 없음)");
 				sendStateLocked(0, agent);
 			}
@@ -218,7 +217,6 @@ void MonitorServer::OnRecv(const uint64_t id, const char* payload, const int32_t
 		std::lock_guard<std::mutex> lock(mLock);
 		role = getSlot(id).Role;
 	}
-	// 역할에 맞지 않는 패킷은 끊는다 - 키를 보내기 전의 다른 패킷, 보는 쪽의 표본 등
 	if ((role == eRole::None && type != eMonType::AgentHello && type != eMonType::ViewerHello)
 		|| (role == eRole::Agent && type != eMonType::Sample && type != eMonType::Bye)
 		|| (role == eRole::Viewer && type != eMonType::HistoryReq))
@@ -276,12 +274,13 @@ void MonitorServer::onAgentHello(const uint64_t id, const char* payload, const i
 			mAgents.back()->Name = name;
 		}
 		AgentState& agent = *mAgents[index];
-		oldSessionID = (agent.SessionID != id) ? agent.SessionID : 0; // 같은 이름이 다시 붙음 - 옛 연결은 끊는다(반쯤 열린 채 남은 연결)
+		// 같은 이름이 다시 붙음 - 옛 연결(반쯤 열린 채 남은 연결)은 끊는다
+		oldSessionID = (agent.SessionID != id) ? agent.SessionID : 0;
 		agent.Kind = hello.Kind;
 		agent.State = eServerState::Online;
 		agent.SessionID = id;
 		agent.LastSampleTick = GetTickCount64();
-		agent.bHasPrev = false; // 다시 시작한 서버일 수 있다 - 누적치 기준을 새로
+		agent.bHasPrev = false;
 		Slot& slot = getSlot(id);
 		slot.Role = eRole::Agent;
 		slot.AgentIdx = index;
@@ -290,7 +289,7 @@ void MonitorServer::onAgentHello(const uint64_t id, const char* payload, const i
 	}
 	if (oldSessionID != 0)
 	{
-		Disconnect(oldSessionID); // 락 밖에서 - 끊긴 세션의 OnRelease가 이 락을 잡는다(그 OnRelease는 SessionID가 바뀌어 상태를 건드리지 않는다)
+		Disconnect(oldSessionID); // 락 밖에서 - 끊긴 세션의 OnRelease가 이 락을 잡는다
 	}
 }
 
@@ -307,7 +306,7 @@ void MonitorServer::onSample(const uint64_t id, const char* payload, const int32
 	AgentState& agent = *mAgents[getSlot(id).AgentIdx];
 	if (agent.SessionID != id)
 	{
-		return; // 같은 이름의 새 연결이 이어받음 - 옛 연결의 표본은 버린다
+		return;
 	}
 	agent.LastSampleTick = GetTickCount64();
 	if (agent.State != eServerState::Online)
@@ -369,8 +368,8 @@ void MonitorServer::onViewerHello(const uint64_t id, const char* payload, const 
 	std::lock_guard<std::mutex> lock(mLock);
 	Slot& slot = getSlot(id);
 	slot.Role = eRole::Viewer;
-	mLogLines.push_back(std::string("[mon] 보는 쪽 접속 ") + slot.IP); // 출력은 감시 스레드가 락 밖에서(콘솔이 멈춰도 mLock을 쥔 채 서지 않게)
-	// 지금 상태 - 서버별 상태와 마지막 1초 값, 최근 이벤트(약 4KB라 송신 링에 들어간다)
+	// 출력은 감시 스레드가 락 밖에서 - 콘솔이 멈춰도 mLock을 쥔 채 서지 않게
+	mLogLines.push_back(std::string("[mon] 보는 쪽 접속 ") + slot.IP);
 	for (const UniquePtr<AgentState>& agent : mAgents)
 	{
 		sendStateLocked(id, *agent);
@@ -408,7 +407,7 @@ void MonitorServer::onHistoryReq(const uint64_t id, const char* payload, const i
 		Slot& slot = getSlot(id);
 		if (slot.bHistoryBusy)
 		{
-			Disconnect(id); // 답을 받기 전에 또 요청 - 정상 클라는 하지 않는다
+			Disconnect(id);
 			return;
 		}
 		slot.bHistoryBusy = true;
@@ -421,10 +420,9 @@ void MonitorServer::historyOnDbThread(DbConn& conn, const HistoryJob job)
 	const std::string name = toText(job.Req.Name);
 	const bool bMinute = (job.Req.bMinute != 0);
 	std::vector<MonRateRow> rows;
-	const bool bDbOk = MonitorDB::QueryHistory(conn, name, job.Req.FromSec, job.Req.ToSec, bMinute, HISTORY_ROW_MAX, &rows); // 실패하면 메모리 행만 - 답에 실패를 표시한다
+	const bool bDbOk = MonitorDB::QueryHistory(conn, name, job.Req.FromSec, job.Req.ToSec, bMinute, HISTORY_ROW_MAX, &rows);
 	{
 		std::lock_guard<std::mutex> lock(mLock);
-		// 1초 원본은 아직 DB에 없는 최근 행(넣는 중인 묶음 + 저장 대기)을 메모리에서 채운다
 		if (!bMinute && static_cast<int32_t>(rows.size()) < HISTORY_ROW_MAX)
 		{
 			const int64_t afterSec = rows.empty() ? job.Req.FromSec - 1 : rows.back().UnixSec;
@@ -468,11 +466,11 @@ void MonitorServer::historyOnDbThread(DbConn& conn, const HistoryJob job)
 		Slot& slot = getSlot(job.SessionID);
 		if (slot.SessionID == job.SessionID)
 		{
-			slot.bHistoryBusy = false; // 보내기 전에 내린다 - 클라가 답을 받자마자 다음 요청을 보내도 끊지 않게
+			// 보내기 전에 내린다 - 클라가 답을 받자마자 다음 요청을 보내도 끊지 않게
+			slot.bHistoryBusy = false;
 		}
 	}
 
-	// 칸이 다른 세션으로 바뀌었으면 SendPacket이 버린다(세션 ID로 확인)
 	const int64_t step = bMinute ? 60 : 1;
 	const int64_t nextFromSec = (static_cast<int32_t>(rows.size()) >= HISTORY_ROW_MAX) ? rows.back().UnixSec + step : 0;
 	size_t sent = 0;
@@ -481,7 +479,8 @@ void MonitorServer::historyOnDbThread(DbConn& conn, const HistoryJob job)
 		MonHistoryRes res{};
 		res.Type = eMonType::HistoryRes;
 		res.ReqID = job.Req.ReqID;
-		const size_t cnt = (std::min)(rows.size() - sent, static_cast<size_t>(MON_HISTORY_ROWS)); // 괄호 - Windows.h의 min 매크로를 피한다
+		// 괄호 - Windows.h의 min 매크로를 피한다
+		const size_t cnt = (std::min)(rows.size() - sent, static_cast<size_t>(MON_HISTORY_ROWS));
 		res.RowCnt = static_cast<uint8_t>(cnt);
 		for (size_t i = 0; i < cnt; ++i)
 		{
@@ -491,7 +490,7 @@ void MonitorServer::historyOnDbThread(DbConn& conn, const HistoryJob job)
 		res.bLast = (sent >= rows.size()) ? 1 : 0;
 		res.bDbError = bDbOk ? 0 : 1;
 		res.NextFromSec = res.bLast ? nextFromSec : 0;
-		const int32_t size = static_cast<int32_t>(sizeof(res) - sizeof(MonRateRow) * (MON_HISTORY_ROWS - cnt)); // 빈 행은 보내지 않는다
+		const int32_t size = static_cast<int32_t>(sizeof(res) - sizeof(MonRateRow) * (MON_HISTORY_ROWS - cnt));
 		SendPacket(job.SessionID, reinterpret_cast<const char*>(&res), size);
 	} while (sent < rows.size());
 }
@@ -539,11 +538,10 @@ void MonitorServer::onTick()
 			unsavedCnt, static_cast<long long>(mDb->GetPendingCnt()), static_cast<long long>(mSaveCnt), static_cast<long long>(mSaveFailCnt),
 			static_cast<long long>(mDroppedRowCnt), static_cast<long long>(mDroppedEventCnt));
 		lines.push_back(summary);
-		lines.insert(lines.begin(), mLogLines.begin(), mLogLines.end()); // 지난 1초 동안 락 안에서 생긴 알림(이벤트 등)
+		lines.insert(lines.begin(), mLogLines.begin(), mLogLines.end());
 		mLogLines.clear();
 
-		// 1분마다 저장 대기 행을 모두 한 묶음으로(설계 4-3) - 1분 요약은 DB의 원본에서 다시 계산하므로 분 경계에 맞춰 자를 필요가 없다
-		// 앞 묶음이 아직 DB에 들어가는 중이면 다음 초에 다시 본다
+		// 1분 요약은 DB의 원본에서 다시 계산하므로 분 경계에 맞춰 자를 필요가 없다
 		if (mInFlight == nullptr && now >= mNextFlushTick && !mbShutdown)
 		{
 			mNextFlushTick = now + FLUSH_INTERVAL_MS;
@@ -591,7 +589,7 @@ void MonitorServer::saveOnDbThread(DbConn& conn, const std::shared_ptr<MonSaveBa
 		++mSaveFailCnt;
 		if (mbShutdown)
 		{
-			// 종료 뒤에는 다시 넣을 쪽이 없다 - 몇 행을 잃었는지 남긴다(감시 스레드가 멈춰 있어 바로 찍는다)
+			// 종료 뒤에는 다시 넣을 쪽이 없다 - 잃은 행 수를 남긴다
 			size_t lostCnt = 0;
 			for (const MonAgentRows& rows : batch->Agents)
 			{
@@ -663,7 +661,7 @@ void MonitorServer::returnBatchLocked(const MonSaveBatch& batch)
 	if (mUnsavedEvents.size() > UNSAVED_EVENT_MAX)
 	{
 		const size_t dropCnt = mUnsavedEvents.size() - UNSAVED_EVENT_MAX;
-		mUnsavedEvents.erase(mUnsavedEvents.begin(), mUnsavedEvents.begin() + static_cast<ptrdiff_t>(dropCnt)); // 오래된 것부터
+		mUnsavedEvents.erase(mUnsavedEvents.begin(), mUnsavedEvents.begin() + static_cast<ptrdiff_t>(dropCnt));
 		mDroppedEventCnt += static_cast<int64_t>(dropCnt);
 	}
 }
@@ -673,7 +671,7 @@ void MonitorServer::pushRowLocked(AgentState* agent, const MonRateRow& row)
 	Assert(agent != nullptr, "pushRowLocked: agent가 nullptr");
 	if (!agent->Unsaved.empty() && agent->Unsaved.back().UnixSec >= row.UnixSec)
 	{
-		agent->Unsaved.back() = row; // 같은 초에 표본 둘(타이머 흔들림) - 나중 것을 쓴다. 기본 키(서버, 초)라 DB에도 한 행
+		agent->Unsaved.back() = row; // 같은 초에 표본 둘(타이머 흔들림) - 나중 것을 쓴다(기본 키가 서버, 초)
 		return;
 	}
 	agent->Unsaved.push_back(row);
@@ -696,7 +694,7 @@ void MonitorServer::addEventLocked(const std::string& name, const std::string& t
 	event.UnixMs = getUnixMs();
 	const std::string utf8 = toUtf8(text);
 	copyUtf8(event.Text, utf8);
-	mLogLines.push_back("[mon] 이벤트 " + name + ": " + text); // 출력은 감시 스레드가 락 밖에서
+	mLogLines.push_back("[mon] 이벤트 " + name + ": " + text);
 	mRecentEvents.push_back(event);
 	if (mRecentEvents.size() > RECENT_EVENT_CNT)
 	{
@@ -704,7 +702,7 @@ void MonitorServer::addEventLocked(const std::string& name, const std::string& t
 	}
 	if (mUnsavedEvents.size() >= UNSAVED_EVENT_MAX)
 	{
-		mUnsavedEvents.erase(mUnsavedEvents.begin()); // DB가 오래 멈췄다 - 오래된 이벤트부터 버린다
+		mUnsavedEvents.erase(mUnsavedEvents.begin());
 		++mDroppedEventCnt;
 	}
 	mUnsavedEvents.push_back(MonEventRow{ name, event.UnixMs, utf8 });
@@ -717,7 +715,8 @@ void MonitorServer::broadcastLocked(const char* data, const int32_t len)
 	{
 		if (slot.SessionID != 0 && slot.Role == eRole::Viewer)
 		{
-			SendPacket(slot.SessionID, data, len); // 느린 보는 쪽은 송신 링이 차면 라이브러리가 끊는다 - 다시 붙으면 된다
+			// 느린 보는 쪽은 송신 링이 차면 라이브러리가 끊는다 - 다시 붙으면 된다
+			SendPacket(slot.SessionID, data, len);
 		}
 	}
 }
@@ -741,7 +740,7 @@ void MonitorServer::sendStateLocked(const uint64_t viewerID, const AgentState& a
 
 MonitorServer::Slot& MonitorServer::getSlot(const uint64_t id)
 {
-	const uint32_t index = static_cast<uint32_t>(id); // 세션 ID의 하위 32비트가 인덱스
+	const uint32_t index = static_cast<uint32_t>(id);
 	Assert(index < mSlots.size(), "getSlot: 인덱스 범위 밖 - 생성자의 maxSession과 Start의 MaxSession이 다름");
 	return mSlots[index];
 }

@@ -17,9 +17,7 @@
 #pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "dxgi.lib")
 
-// 모니터링 서버 GUI(설계 portfolio/design/모니터링서버_설계.docx 4-5) - Dear ImGui + ImPlot, DirectX 11
-// 사용: MonitorClient.exe [모니터 IP] [포트] - 키는 작업 폴더 db.cfg의 monitorKey(운영 툴이 adminKey를 읽는 것과 같다). DB에는 붙지 않는다
-// 이 프로젝트는 /utf-8로 컴파일한다 - 한글 문자열 상수가 UTF-8이라 ImGui가 그대로 그린다
+// /utf-8로 컴파일한다 - 한글 문자열 상수가 UTF-8이라 ImGui가 그대로 그린다
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -29,7 +27,7 @@ static IDXGISwapChain* sSwapChain = nullptr;
 static ID3D11RenderTargetView* sTarget = nullptr;
 static UINT sResizeWidth = 0;
 static UINT sResizeHeight = 0;
-static float sUiScale = 1.0f; // 화면 배율(DPI) - 픽셀로 정한 크기에 곱한다
+static float sUiScale = 1.0f;
 
 static void createRenderTarget()
 {
@@ -66,7 +64,7 @@ static bool createDevice(HWND hWnd)
 	HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2, D3D11_SDK_VERSION, &desc, &sSwapChain, &sDevice, &level, &sContext);
 	if (hr == DXGI_ERROR_UNSUPPORTED)
 	{
-		hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2, D3D11_SDK_VERSION, &desc, &sSwapChain, &sDevice, &level, &sContext); // 그래픽 장치가 없으면 소프트웨어
+		hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2, D3D11_SDK_VERSION, &desc, &sSwapChain, &sDevice, &level, &sContext);
 	}
 	if (hr != S_OK)
 	{
@@ -123,12 +121,10 @@ static LRESULT WINAPI onWindowMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM
 	return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
-// ---------------------------------------------------------------- 화면
-
 struct Series
 {
 	const char* Label;
-	int32_t Value; // MON_* 칸 번호
+	int32_t Value;
 };
 
 static const ImVec4 COLOR_OK(0.30f, 0.80f, 0.35f, 1.0f);
@@ -166,11 +162,9 @@ static std::string formatTime(const int64_t unixSec, const char* format)
 	return buf;
 }
 
-// 그래프 하나 - 행들의 같은 칸을 선으로
-// 실시간(bLive)은 x축을 "몇 초 전"(-600–0)으로 고정 - 시각 축은 날짜 줄이 자리를 차지해 좁은 그래프에서 읽기 어렵다. 지난 기록은 시각 축
 static void plotRows(const char* title, const std::vector<MonRateRow>& rows, const Series* series, const int32_t seriesCnt, const bool bLive, const double nowSec)
 {
-	const ImPlotFlags flags = (seriesCnt <= 1) ? ImPlotFlags_NoLegend : ImPlotFlags_None; // 선이 하나면 제목으로 충분
+	const ImPlotFlags flags = (seriesCnt <= 1) ? ImPlotFlags_NoLegend : ImPlotFlags_None;
 	if (!ImPlot::BeginPlot(title, ImVec2(-1, 170 * sUiScale), flags))
 	{
 		return;
@@ -206,7 +200,6 @@ static void plotRows(const char* title, const std::vector<MonRateRow>& rows, con
 	ImPlot::EndPlot();
 }
 
-// 서버 하나의 그래프 묶음(2열)
 static void drawCharts(const eServerKind kind, const std::vector<MonRateRow>& rows, const bool bLive, const double nowSec)
 {
 	static const Series CPU[] = { { "프로세스", MON_PROC_CPU } };
@@ -261,7 +254,6 @@ static void drawCharts(const eServerKind kind, const std::vector<MonRateRow>& ro
 	ImGui::EndTable();
 }
 
-// 마지막 1초 값과 경고(설계 4-8 B - 화면 표시만). 경고가 있으면 true
 static bool drawCurrentValues(const ServerView& server)
 {
 	bool bAlert = (server.State != eServerState::Online);
@@ -273,7 +265,7 @@ static bool drawCurrentValues(const ServerView& server)
 	const MonRateRow& last = server.Live.back();
 	const float* const v = last.Values;
 	ImGui::Text("%s 기준", formatTime(last.UnixSec, "%H:%M:%S").c_str());
-	const int32_t columns = (std::max)(3, (std::min)(9, static_cast<int32_t>(ImGui::GetContentRegionAvail().x / (130.0f * sUiScale)))); // 창 너비에 맞춰 칸 수
+	const int32_t columns = (std::max)(3, (std::min)(9, static_cast<int32_t>(ImGui::GetContentRegionAvail().x / (130.0f * sUiScale))));
 	if (ImGui::BeginTable("now", columns, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame))
 	{
 		struct Cell
@@ -284,7 +276,7 @@ static bool drawCurrentValues(const ServerView& server)
 		};
 		const float cuts = v[MON_OVERFLOW_PS] + v[MON_SEND_STALL_PS] + v[MON_SESSION_FULL_PS] + v[MON_BAD_HEADER_PS] + v[MON_BAD_PACKET_PS];
 		std::vector<Cell> cells = {
-			{ "CPU(코어)", v[MON_PROC_CPU], v[MON_PROC_CPU] >= 1.8f }, // 워커 2개가 거의 다 일함
+			{ "CPU(코어)", v[MON_PROC_CPU], v[MON_PROC_CPU] >= 1.8f },
 			{ "PC CPU(%)", v[MON_SYS_CPU_PCT], v[MON_SYS_CPU_PCT] >= 90.0f },
 			{ "메모리(MB)", v[MON_MEM_MB], false },
 			{ "핸들", v[MON_HANDLES], false },
@@ -301,11 +293,11 @@ static bool drawCurrentValues(const ServerView& server)
 			bool bBad = false;
 			if (server.Kind == eServerKind::Game)
 			{
-				bBad = (i == 3 && value >= 100.0f) || (i >= 4 && value > 0.0f); // DB대기 100 이상, DB실패·입장 끊김
+				bBad = (i == 3 && value >= 100.0f) || (i >= 4 && value > 0.0f);
 			}
 			else
 			{
-				bBad = (i == 4 && value <= 10.0f) || (i == 5 && value > 0.0f); // 키쌍 10개 이하, 키쌍부족끊김
+				bBad = (i == 4 && value <= 10.0f) || (i == 5 && value > 0.0f);
 			}
 			cells.push_back(Cell{ GetMonContentLabel(server.Kind, i), value, bBad });
 		}
@@ -332,7 +324,7 @@ static void drawEvents(const std::vector<EventView>& events)
 	ImGui::TableSetupColumn("서버", ImGuiTableColumnFlags_WidthFixed, 80 * sUiScale);
 	ImGui::TableSetupColumn("내용");
 	ImGui::TableHeadersRow();
-	for (size_t i = events.size(); i > 0; --i) // 최근 것이 위
+	for (size_t i = events.size(); i > 0; --i)
 	{
 		const EventView& event = events[i - 1];
 		ImGui::TableNextRow();
@@ -347,7 +339,6 @@ static void drawEvents(const std::vector<EventView>& events)
 	ImGui::EndTable();
 }
 
-// "YYYY-MM-DD HH:MM" → 유닉스 초(지역 시각). 형식이 틀리면 -1
 static int64_t parseLocalTime(const char* text)
 {
 	tm local{};
@@ -372,7 +363,8 @@ struct UiState
 
 static void drawFrame(MonitorLink* link, UiState* ui)
 {
-	MonitorLink::Snapshot& snap = ui->Snap; // 프레임마다 새로 만들지 않는다 - 기록(수만 행)은 바뀌었을 때만 복사된다
+	// 프레임마다 새로 만들지 않는다 - 기록(수만 행)은 바뀌었을 때만 복사된다
+	MonitorLink::Snapshot& snap = ui->Snap;
 	link->TakeSnapshot(&snap);
 	const double nowSec = static_cast<double>(time(nullptr));
 
@@ -385,7 +377,6 @@ static void drawFrame(MonitorLink* link, UiState* ui)
 	ImGui::TextColored(COLOR_GRAY, "  서버 %zu개 · 이벤트 %zu개", snap.Servers.size(), snap.Events.size());
 	ImGui::Separator();
 
-	// 왼쪽: 서버 목록
 	ImGui::BeginChild("servers", ImVec2(200 * sUiScale, 0), ImGuiChildFlags_Border);
 	ImGui::TextUnformatted("서버");
 	for (size_t i = 0; i < snap.Servers.size(); ++i)
@@ -403,7 +394,6 @@ static void drawFrame(MonitorLink* link, UiState* ui)
 	ImGui::EndChild();
 	ImGui::SameLine();
 
-	// 오른쪽: 선택한 서버
 	ImGui::BeginChild("main", ImVec2(0, 0));
 	if (snap.Servers.empty())
 	{
@@ -473,7 +463,7 @@ static void drawFrame(MonitorLink* link, UiState* ui)
 					{
 						ImGui::TextColored(COLOR_BAD, "모니터의 DB 조회가 실패함 - 메모리에 있던 최근 행만 보임");
 					}
-					eServerKind kind = server.Kind; // 기록을 부른 서버의 종류 - 그사이 다른 서버를 골랐을 수 있다
+					eServerKind kind = server.Kind;
 					for (const ServerView& other : snap.Servers)
 					{
 						if (other.Name == history.Name)
@@ -492,7 +482,6 @@ static void drawFrame(MonitorLink* link, UiState* ui)
 	ImGui::End();
 }
 
-// db.cfg에서 monitorKey만 읽는다
 static bool loadKey(std::string* outKey)
 {
 	utility::stDebug debug;
@@ -510,7 +499,7 @@ int main(int argc, char* argv[])
 		MessageBoxW(nullptr, L"작업 폴더의 db.cfg에 monitorKey가 있어야 합니다", L"MonitorClient", MB_OK | MB_ICONERROR);
 		return 1;
 	}
-	ImGui_ImplWin32_EnableDpiAwareness(); // 배율 125%·150% 화면에서 흐리게 늘이지 않고 글자 크기를 배율만큼
+	ImGui_ImplWin32_EnableDpiAwareness();
 	WSADATA wsa;
 	WSAStartup(MAKEWORD(2, 2), &wsa);
 	MonitorLink link;
@@ -519,7 +508,7 @@ int main(int argc, char* argv[])
 	WNDCLASSEXW windowClass = { sizeof(windowClass), CS_CLASSDC, onWindowMessage, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"ArkchimyMonitor", nullptr };
 	RegisterClassExW(&windowClass);
 	RECT workArea{};
-	SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0); // 작업 표시줄을 뺀 화면의 90%
+	SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0);
 	const int width = (workArea.right - workArea.left) * 9 / 10;
 	const int height = (workArea.bottom - workArea.top) * 9 / 10;
 	HWND hWnd = CreateWindowW(windowClass.lpszClassName, L"Arkchimy 모니터", WS_OVERLAPPEDWINDOW, workArea.left + width / 18, workArea.top + height / 18, width, height,
@@ -530,14 +519,15 @@ int main(int argc, char* argv[])
 		UnregisterClassW(windowClass.lpszClassName, windowClass.hInstance);
 		return 1;
 	}
-	ShowWindow(hWnd, SW_SHOWNORMAL); // 스크립트(숨긴 콘솔)에서 띄워도 최소화되지 않게 - SW_SHOWDEFAULT는 부모가 넘긴 표시 방식을 따른다
+	// 스크립트에서 띄워도 최소화되지 않게 - SW_SHOWDEFAULT는 부모가 넘긴 표시 방식을 따른다
+	ShowWindow(hWnd, SW_SHOWNORMAL);
 	UpdateWindow(hWnd);
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImPlot::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
-	io.IniFilename = nullptr; // 창 배치 파일을 만들지 않는다
+	io.IniFilename = nullptr;
 	const float dpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(hWnd);
 	sUiScale = dpiScale;
 	io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\malgun.ttf", 17.0f * dpiScale, nullptr, io.Fonts->GetGlyphRangesKorean());
@@ -583,7 +573,7 @@ int main(int argc, char* argv[])
 		sContext->OMSetRenderTargets(1, &sTarget, nullptr);
 		sContext->ClearRenderTargetView(sTarget, clear);
 		ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-		sSwapChain->Present(1, 0); // 수직 동기 - 1초 값이라 60fps면 충분
+		sSwapChain->Present(1, 0);
 	}
 
 	link.Stop();

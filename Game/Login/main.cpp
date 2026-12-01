@@ -11,11 +11,11 @@
 #include <vector>
 #include <sodium.h>
 #include "LoginServer.h"
-#include "CrushDump_lib.h" // LoginServer.h(WinSock2.h) 뒤에 - Windows.h를 먼저 끌어오면 WinSock2.h와 재정의 오류가 난다
+#include "CrashDump_lib.h" // LoginServer.h(WinSock2.h) 뒤에 - Windows.h를 먼저 끌어오면 재정의 오류가 난다
 #include "MonitorAgent.h"
 #include "ParserLib.h"
 
-// db.cfg(.gitignore)에서 MySQL·Redis 접속 설정. 비밀번호는 출력하지 않는다
+// 비밀번호는 출력하지 않는다
 static bool loadDbConfig(const char* path, DbConfig* outDb, RedisConfig* outRedis)
 {
 	Assert(outDb != nullptr && outRedis != nullptr, "loadDbConfig: out 매개변수가 null");
@@ -42,7 +42,6 @@ static bool loadDbConfig(const char* path, DbConfig* outDb, RedisConfig* outRedi
 	return true;
 }
 
-// login.cfg(.gitignore) - 페퍼(32바이트 16진수)와 Argon2id 설정
 static bool loadHashConfig(const char* path, PasswordHashConfig* outConfig)
 {
 	Assert(outConfig != nullptr, "loadHashConfig: outConfig가 null");
@@ -68,7 +67,7 @@ static bool loadHashConfig(const char* path, PasswordHashConfig* outConfig)
 		fprintf(stderr, "[main] pepper는 16진수 64글자(32바이트)여야 한다\n");
 		return false;
 	}
-	// OWASP 최소(19MiB, 2회)보다 약하게는 두지 않는다
+	// OWASP 최소(19MiB, 2회)보다 약하게 두지 않는다
 	if (ops < 1 || ops > 10 || memMiB < 19 || memMiB > 1024 || (memMiB < 46 && ops < 2))
 	{
 		fprintf(stderr, "[main] argonOps 1-10, argonMemMiB 19-1024, 그리고 46MiB 미만이면 반복 2회 이상\n");
@@ -81,7 +80,6 @@ static bool loadHashConfig(const char* path, PasswordHashConfig* outConfig)
 	return true;
 }
 
-// --bench: 메모리 × 반복마다 해시 한 번 시간(10번 중앙값) - 설정값을 정할 때(설계 4장)
 static void runHashBench()
 {
 	const int32_t memList[] = { 19, 32, 46, 64, 128 };
@@ -108,7 +106,6 @@ static void runHashBench()
 	}
 }
 
-// 메모리·핸들 - 장시간 시험에서 로그인 서버도 조금씩 새는지 본다(게임 서버 main과 같은 형식)
 static void printProcessInfo(std::ostream& out)
 {
 	PROCESS_MEMORY_COUNTERS_EX memory{};
@@ -122,10 +119,9 @@ static void printProcessInfo(std::ostream& out)
 
 enum : int32_t
 {
-	SIGN_KEY_BLOB_MAX = 2048, // CNG RSA 2048 비밀 키 형식은 약 1,200바이트
+	SIGN_KEY_BLOB_MAX = 2048,
 };
 
-// login.cfg의 signSecretKey(서버 고정 RSA 비밀 키, CNG 형식의 16진수) - HelloClient와 응답에 서명. 출력하지 않는다
 static bool loadSignKey(const char* path, RsaKey* outKey)
 {
 	Assert(outKey != nullptr, "loadSignKey: outKey가 null");
@@ -140,9 +136,9 @@ static bool loadSignKey(const char* path, RsaKey* outKey)
 	{
 		blob.resize(blobLen);
 		uint8_t modulus[RSA_MODULUS_LEN];
-		bOk = outKey->ImportPrivateBlob(blob) && outKey->ExportPublic(modulus); // 2048비트·e = 65537인지까지
+		bOk = outKey->ImportPrivateBlob(blob) && outKey->ExportPublic(modulus);
 	}
-	sodium_memzero(hex.data(), hex.size()); // 실패 경로에서도 지운다
+	sodium_memzero(hex.data(), hex.size());
 	sodium_memzero(blob.data(), blob.size());
 	if (!bOk)
 	{
@@ -159,7 +155,6 @@ static std::string toHex(const void* data, const size_t size)
 	return hex;
 }
 
-// --genkey: 서버 고정 RSA 키 쌍을 만든다 - 비밀 키는 login.cfg에, 공개 키(n)는 클라·봇이 읽는 server_public.cfg에 넣는다
 static bool printNewSignKey()
 {
 	RsaKey key;
@@ -177,7 +172,6 @@ static bool printNewSignKey()
 	return true;
 }
 
-// --bench: RSA 2048 계산 한 번의 시간(중앙값·최대) - 설계 login_rsa_change.docx 2-7
 enum class eRsaBenchOp
 {
 	Generate,
@@ -247,7 +241,7 @@ static void measureRsa(RsaBench* outBench, const char* name, const eRsaBenchOp o
 
 static void runRsaBench()
 {
-	RsaBench bench; // 키 쌍 만들기가 먼저 - 뒤의 계산은 그 키로(서명 확인은 바로 앞 서명, 풀기는 바로 앞 잠그기)
+	RsaBench bench;
 	printf("계산\t횟수\t중앙값(ms)\t최대(ms)\n");
 	measureRsa(&bench, "키 쌍 만들기", eRsaBenchOp::Generate, 40);
 	measureRsa(&bench, "서명", eRsaBenchOp::Sign, 300);
@@ -256,7 +250,6 @@ static void runRsaBench()
 	measureRsa(&bench, "풀기", eRsaBenchOp::Unlock, 300);
 }
 
-// 모니터링 서버로 보낼 표본 - 컨텐츠 칸 순서는 MON_LOGIN_CONTENT_LABELS와 같다
 static void fillSample(const LoginServer& server, MonSample* outSample)
 {
 	Assert(outSample != nullptr, "fillSample: outSample이 nullptr");
@@ -275,7 +268,6 @@ static void fillSample(const LoginServer& server, MonSample* outSample)
 	content[7] = server.GetAckTimeoutCnt();
 }
 
-// 1초마다 서버 상태를 한 줄 출력하고 모니터링 서버로 표본을 넘긴다(넘기기만 - 보내기는 MonitorAgent 스레드)
 static void runMonitorLoop(const LoginServer& server, MonitorAgent* agent, const std::atomic<bool>& bMonitorRunning)
 {
 	while (bMonitorRunning)
@@ -286,7 +278,7 @@ static void runMonitorLoop(const LoginServer& server, MonitorAgent* agent, const
 		MonSample sample{};
 		fillSample(server, &sample);
 		agent->Post(sample);
-		agent->PrintLog(); // 모니터 연결 알림은 통계 줄 뒤에
+		agent->PrintLog();
 	}
 }
 
@@ -321,7 +313,6 @@ int main(int argc, char* argv[])
 	}
 	if (argc > 2 && std::string(argv[1]) == "--hash")
 	{
-		// 시험용: 비밀번호의 저장 형식 문자열(이 PC의 페퍼로) - 시험 스크립트가 credentials에 직접 넣을 때
 		const PasswordHasher hasher(hashConfig);
 		std::string hash;
 		if (!hasher.Hash(argv[2], &hash))
@@ -332,7 +323,7 @@ int main(int argc, char* argv[])
 		return 0;
 	}
 
-	printf("[main] Argon2id: 반복 %llu회, 메모리 %zuMiB\n", static_cast<unsigned long long>(hashConfig.OpsLimit), hashConfig.MemLimit >> 20); // --hash는 해시 한 줄만 출력하도록 여기서
+	printf("[main] Argon2id: 반복 %llu회, 메모리 %zuMiB\n", static_cast<unsigned long long>(hashConfig.OpsLimit), hashConfig.MemLimit >> 20);
 	const WsadataRAII wsa;
 	NetConfig config;
 	NetError configError;
@@ -342,10 +333,10 @@ int main(int argc, char* argv[])
 		return 1;
 	}
 	int32_t loginPort = 0;
-	int32_t loginIdleSec = 10; // 접속·응답 뒤 이 시간 안에 요청이 없으면 끊는다(0이면 끔). 클라는 요청할 때만 접속하므로 짧게
-	int32_t keyPoolSize = 256; // 서버 임시 키 쌍 수 - 시작할 때 만들고, 다 쓴 키는 돌려준 워커가 새로 만들어 채운다. HelloServer를 보낸 뒤 끊기 전인 연결 수의 상한이기도 하다
-	int32_t keyMaxUse = 1;     // 1이면 접속마다 새 키 - 엿들은 요청을 다른 연결에서 다시 보낼 수 없다
-	int32_t ackSec = 5;        // 로그인 성공 응답(세션 키)을 보낸 뒤 이 시간 안에 클라의 AuthAck가 없으면 끊는다
+	int32_t loginIdleSec = 10;
+	int32_t keyPoolSize = 256; // HelloServer를 보낸 뒤 끊기 전인 연결 수의 상한이기도 하다
+	int32_t keyMaxUse = 1; // 1이면 접속마다 새 키 - 엿들은 요청을 다른 연결에서 다시 보낼 수 없다
+	int32_t ackSec = 5;
 	{
 		utility::stDebug debug;
 		const std::unique_ptr<utility::Parser> parser = utility::Parser::CreateParser("server.cfg", debug);
@@ -379,7 +370,7 @@ int main(int argc, char* argv[])
 			return 1;
 		}
 	}
-	config.Port = static_cast<USHORT>(loginPort); // 나머지 네트워크 설정은 게임 서버와 같게
+	config.Port = static_cast<USHORT>(loginPort);
 
 	DbConfig dbConfig;
 	RedisConfig redisConfig;
@@ -394,7 +385,6 @@ int main(int argc, char* argv[])
 	{
 		return 1;
 	}
-	// 가입·로그인은 워커가 처리한다 - 워커 수만큼 DB·Redis 연결 쌍을 만들어 두고 요청마다 빌린다
 	LoginStorePool stores;
 	std::string error;
 	if (!stores.Connect(config.WorkerCnt, dbConfig, redisConfig, &error))
@@ -402,7 +392,6 @@ int main(int argc, char* argv[])
 		fprintf(stderr, "[main] DB·Redis 연결 실패 - %s\n", error.c_str());
 		return 1;
 	}
-	// 계정 번호(AccountNo)는 가입할 때 MySQL이 준다. 게임 데이터(accounts 등)는 게임 서버가 첫 입장 때 만든다
 	if (!stores.GetStartupDb().Exec("CREATE TABLE IF NOT EXISTS credentials ("
 		" account_no BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
 		" account_id VARBINARY(15) NOT NULL UNIQUE,"
@@ -412,12 +401,11 @@ int main(int argc, char* argv[])
 		fprintf(stderr, "[main] credentials 테이블을 만들지 못함\n");
 		return 1;
 	}
-	RsaKey signKey; // 서버 고정 키 - 서버보다 먼저 만들고 나중에 없어진다
+	RsaKey signKey; // 서버보다 먼저 만들고 나중에 없어진다
 	if (!loadSignKey("login.cfg", &signKey))
 	{
 		return 1;
 	}
-	// 서버 임시 키 쌍을 main 스레드가 미리 만든다(설계 login_rsa_change.docx 2-7) - loginKeyPool개(기본 256) × 약 55ms라 시작이 약 14초 늦어진다
 	RsaKeyPool keyPool(keyPoolSize, keyMaxUse);
 	if (!keyPool.Fill())
 	{
@@ -453,7 +441,7 @@ int main(int argc, char* argv[])
 	}
 	bMonitorRunning = false;
 	monitorThread.join();
-	agent.Stop(); // Bye - 모니터가 응답 없음이 아니라 정상 종료로 기록한다
+	agent.Stop();
 	std::cout << "[main] 종료 전 " << server << std::endl;
 	server.Shutdown();
 	printf("[main] 종료 완료\n");

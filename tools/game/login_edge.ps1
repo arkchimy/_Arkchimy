@@ -90,7 +90,7 @@ function Get-Key($accountID)
 
 function Test-LoginOk($out) { [bool]($out -match '\[로그인\] 성공') }
 
-# 게임 서버 입장 2판(설계 게임서버_입장_변경.docx 2판): Hello [type 1 | AccountNo] → Challenge [type 2 | SeqNumber 시작값] → 입장 요청(통일 모양 34바이트)
+# 게임 서버 입장 2판: Hello [type 1 | AccountNo] → Challenge [type 2 | SeqNumber 시작값] → 입장 요청(암호화 패킷 34바이트)
 # Hello를 보내고 Challenge를 받은 연결 - Start = 이 연결의 SeqNumber 시작값(못 받으면 $null)
 function Open-Entering([uint64]$no)
 {
@@ -273,7 +273,7 @@ $x = New-GameClient 'l07x'; Say $x "enterdump $($k7.No) $($k7.Key) $($real.Start
 $xOut = Close-GameClient $x
 $dump = if ("$xOut" -match '\[입장 패킷\] ([0-9a-f]+)') { $Matches[1] } else { '' }
 Send-Raw $real.Client (FromHex $dump) | Out-Null
-$realRes = Read-Until $real.Client 1500 29 # 입장 응답 = 헤더 2 + 통일 모양 27
+$realRes = Read-Until $real.Client 1500 29 # 입장 응답 = 헤더 2 + 암호화 패킷 27
 $r = Open-Entering ([uint64]$k7.No)
 Send-Raw $r.Client (FromHex $dump) | Out-Null
 $replay = Read-Until $r.Client 1500 5; $r.Client.Close()

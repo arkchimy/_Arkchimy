@@ -22,14 +22,13 @@ eLoginResult AccountTable::Login(const std::string& id, const uint64_t sessionID
 	}
 	Account* account = it->second.get();
 	{
-		std::lock_guard<std::mutex> accountLock(account->GetLock()); // 계정 표 → 계정(가장 안쪽) - 차단은 운영 명령이 바꾼다
+		std::lock_guard<std::mutex> accountLock(account->GetLock()); // 락 순서: 계정 표 → 계정(가장 안쪽)
 		if (account->GetBanUntil() > static_cast<int64_t>(time(nullptr)))
 		{
 			return eLoginResult::Banned;
 		}
 	}
-	// 같은 계정이 이미 입장해 있으면 접속 표시를 새 세션으로 바꾸고, 기존 세션은 부르는 쪽이 끊는다(설계 2판 4장, 사용자 결정)
-	// 확인과 바꾸기를 같은 락 안에서 해 동시에 두 입장이 와도 마지막 하나가 접속 표시를 갖는다. 기존 세션의 Logout은 자기 표시가 아니면 지우지 않는다
+	// 확인과 바꾸기를 한 락 안에서 - 두 입장이 동시에 와도 마지막 하나가 접속 표시를 갖는다
 	const auto onlineIt = mOnline.find(id);
 	if (onlineIt != mOnline.end())
 	{

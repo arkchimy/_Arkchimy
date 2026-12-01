@@ -4,9 +4,9 @@
 #include <iostream>
 #include <string>
 #include <thread>
-#include "AesEchoServer.h"
-#include "Profiler.h"       // AesEchoServer.h(WinSock2.h) 뒤에
-#include "CrushDump_lib.h"  // AesEchoServer.h(WinSock2.h) 뒤에 - 이 헤더가 Windows.h를 먼저 끌어오면 WinSock2.h와 재정의 오류가 난다
+#include "RsaEchoServer.h"
+#include "Profiler.h"       // RsaEchoServer.h(WinSock2.h) 뒤에
+#include "CrashDump_lib.h"  // RsaEchoServer.h(WinSock2.h) 뒤에 - 이 헤더가 Windows.h를 먼저 끌어오면 WinSock2.h와 재정의 오류가 난다
 
 enum : int32_t
 {
@@ -14,7 +14,7 @@ enum : int32_t
 };
 
 // 1초마다 서버 상태 한 줄, PROFILE_SAVE_SEC마다 측정 파일 저장
-static void runMonitorLoop(const AesEchoServer& server, const std::atomic<bool>& bMonitorRunning)
+static void runMonitorLoop(const RsaEchoServer& server, const std::atomic<bool>& bMonitorRunning)
 {
 	int32_t sec = 0;
 	while (bMonitorRunning)
@@ -29,10 +29,32 @@ static void runMonitorLoop(const AesEchoServer& server, const std::atomic<bool>&
 	}
 }
 
-// 서버 고정 키는 RSA 에코의 것을 그대로 쓴다(--genkey는 RsaEchoServer.exe에만)
-int main()
+// --genkey: 서버 고정 RSA 키 쌍을 만든다(로그인 서버 printNewSignKey와 같다) - 비밀 키 줄은 rsa_echo.cfg에, 공개 키 줄은 rsa_echo_public.cfg에 넣는다
+static bool printNewSignKey()
+{
+	RsaKey key;
+	std::string blob;
+	uint8_t modulus[RSA_MODULUS_LEN];
+	if (!key.Generate() || !key.ExportPrivateBlob(&blob) || !key.ExportPublic(modulus))
+	{
+		fprintf(stderr, "[main] RSA 키 쌍을 만들지 못함\n");
+		return false;
+	}
+	std::string secretHex = ToHex(reinterpret_cast<const uint8_t*>(blob.data()), blob.size());
+	printf("signSecretKey = %s;\nserverPublicKey = %s;\n", secretHex.c_str(), ToHex(modulus, sizeof(modulus)).c_str());
+	SecureZeroMemory(blob.data(), blob.size());
+	SecureZeroMemory(secretHex.data(), secretHex.size());
+	return true;
+}
+
+int main(int argc, char* argv[])
 {
 	CDump dump; // 처리되지 않은 예외(Assert의 __debugbreak 포함)면 작업 폴더에 덤프
+	if (argc > 1 && std::string(argv[1]) == "--genkey")
+	{
+		return printNewSignKey() ? 0 : 1;
+	}
+
 	const WsadataRAII wsa;
 	NetConfig config;
 	NetError configError;
@@ -43,12 +65,11 @@ int main()
 		__debugbreak();
 		return 1;
 	}
-	AesEchoServer server(config.MaxSession);
-	printf("[main] AES 에코 - 가입·로그인은 RSA, 에코는 로그인 응답으로 받은 세션 키로 AES-256-GCM\n");
-	printf("[main] 서버 고정 키를 %s에서 읽는다(RSA 에코와 같은 키). 서버 임시 키는 접속할 때 워커가 만들고 %d세션이 쓰면 버린다\n", AES_ECHO_SECRET_CFG, static_cast<int>(RSA_ECHO_KEY_MAX_USE));
-	if (!server.LoadSignKey(AES_ECHO_SECRET_CFG))
+	RsaEchoServer server(config.MaxSession);
+	printf("[main] 서버 고정 키를 %s에서 읽는다. 서버 임시 키는 접속할 때 워커가 만들고 %d세션이 쓰면 버린다\n", RSA_ECHO_SECRET_CFG, static_cast<int>(RSA_ECHO_KEY_MAX_USE));
+	if (!server.LoadSignKey(RSA_ECHO_SECRET_CFG))
 	{
-		fprintf(stderr, "[main] RSA 키를 준비하지 못함 - %s에 signSecretKey(RSA 2048 비밀 키 16진수)가 있어야 한다. RsaEcho\\Server에서 RsaEchoServer.exe --genkey로 만든다\n", AES_ECHO_SECRET_CFG);
+		fprintf(stderr, "[main] RSA 키를 준비하지 못함 - %s에 signSecretKey(RSA 2048 비밀 키 16진수)가 있어야 한다. RsaEchoServer.exe --genkey로 만든다\n", RSA_ECHO_SECRET_CFG);
 		__debugbreak();
 		return 1;
 	}
@@ -61,7 +82,7 @@ int main()
 		__debugbreak();
 		return 1;
 	}
-	printf("[main] 포트 %d (클라는 RsaEcho\\Server\\%s의 서버 고정 공개 키로 확인한다)\n", static_cast<int>(config.Port), RSA_ECHO_PUBLIC_CFG);
+	printf("[main] 포트 %d (클라는 %s의 서버 고정 공개 키로 확인한다)\n", static_cast<int>(config.Port), RSA_ECHO_PUBLIC_CFG);
 	printf("[main] Q = 종료, R = 측정값 초기화\n");
 
 	std::atomic<bool> bMonitorRunning = true;
@@ -90,7 +111,7 @@ int main()
 	std::cout << "[main] 종료 전 " << server << std::endl;
 	server.Stop();
 	Profile::Save();
-	printf("[main] 측정 결과 = 작업 폴더의 AesEchoServer_<시각>_Profiler.txt\n");
+	printf("[main] 측정 결과 = 작업 폴더의 RsaEchoServer_<시각>_Profiler.txt\n");
 	printf("[main] 종료 완료\n");
 	return 0;
 }

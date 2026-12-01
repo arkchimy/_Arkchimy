@@ -4,12 +4,11 @@
 #include "Assert.h"
 #include "DbThread.h"
 
-// 계정 행 하나 = 아이디 + 차단 시각. 아이디 열은 VARBINARY(클라가 보낸 바이트 그대로, 대소문자 구분 = 메모리 계정 표와 같은 비교)
-// 로그인 정보(비밀번호 해시, AccountNo)는 로그인 서버의 credentials 표에 있다 - 이 행은 게임 서버가 처음 입장할 때 만든다
+// 아이디 열은 VARBINARY - 클라가 보낸 바이트 그대로, 메모리 계정 표와 같은 비교
 static const char* const SCHEMA =
 	"CREATE TABLE IF NOT EXISTS accounts ("
 	" account_id VARBINARY(15) NOT NULL PRIMARY KEY,"
-	" ban_until DATETIME NULL," // 이 시각까지 입장 차단(운영 툴 제재)
+	" ban_until DATETIME NULL,"
 	" created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)";
 
 GameDB::GameDB(DbThread* dbThread)
@@ -45,7 +44,7 @@ bool GameDB::Prepare(DbConn& conn, std::string* outError)
 		*outError = "accounts 테이블 만들기 실패";
 		return false;
 	}
-	// CREATE TABLE IF NOT EXISTS는 이미 있는 표를 바꾸지 않는다 - 옛 표(gold NOT NULL)에는 새 계정 INSERT가 실패하므로 시작할 때 알린다
+	// IF NOT EXISTS는 이미 있는 표를 바꾸지 않는다 - 옛 표면 새 계정 INSERT가 실패하므로 시작할 때 알린다
 	std::vector<std::vector<std::string>> rows;
 	if (!conn.Query("SHOW COLUMNS FROM accounts LIKE 'gold'", &rows))
 	{
@@ -67,17 +66,17 @@ UniquePtr<Account> GameDB::LoadOrCreate(DbConn& conn, const std::string& id)
 	bool bOk = conn.Query("SELECT IFNULL(UNIX_TIMESTAMP(ban_until), 0) FROM accounts WHERE account_id = " + ToHexLiteral(id), &rows);
 	if (bOk && rows.empty())
 	{
-		// 처음 보는 아이디 - 트랜잭션으로 넣어 끊긴 연결이면 다시 붙어 한 번 더 한다(DbThread::RunTransaction)
 		bOk = DbThread::RunTransaction(conn, { "INSERT INTO accounts (account_id) VALUES (" + ToHexLiteral(id) + ")" }, "계정 만들기");
 	}
 	else if (bOk)
 	{
-		std::lock_guard<std::mutex> accountLock(account->GetLock()); // 아직 아무도 모르는 계정이지만 Account의 약속(락을 잡고 고친다)을 지킨다
+		// 아직 아무도 모르는 계정이지만 Account의 약속(락을 잡고 고친다)을 지킨다
+		std::lock_guard<std::mutex> accountLock(account->GetLock());
 		account->SetBanUntil(std::strtoll(rows[0][0].c_str(), nullptr, 10));
 	}
 	if (!bOk)
 	{
-		account.reset(); // DB 오류 - 반쯤 읽은 계정을 쓰지 않는다
+		account.reset();
 	}
 	return account;
 }

@@ -22,7 +22,7 @@ SOCKET CreateListenSocket(const USHORT port, const bool bLoopbackOnly, const int
 	if (bind(listenSock, reinterpret_cast<SOCKADDR*>(&addr), sizeof(addr)) == SOCKET_ERROR)
 	{
 		*outStep = "bind";
-		*outErr = WSAGetLastError(); // closesocket가 덮어쓰기 전에 읽는다
+		*outErr = WSAGetLastError();
 		closesocket(listenSock);
 		return INVALID_SOCKET;
 	}
