@@ -41,13 +41,13 @@ return false;
 
 | 단계 | 함수              | 하는 일                                          |
 | ---- | ----------------- | ------------------------------------------------ |
-| 잡기 | `sessionLock`     | +1, 결과에 표시가 있으면 실패(되돌리지 않음)     |
-| 놓기 | `sessionUnLock`   | -1, 0이면 `postReleasePQCS`                      |
+| 잡기 | `tryIncIoCount`     | +1, 결과에 표시가 있으면 실패(되돌리지 않음)     |
+| 놓기 | `decIoCount`   | -1, 0이면 `postReleasePQCS`                      |
 | 해제 | `postReleasePQCS` | CAS(0 → 표시)에 성공한 스레드만 해제 작업을 넣음 |
 | 수락 | `acceptSession`   | 새 ID를 쓴 뒤 카운트를 1로 덮어씀                |
 
 ```cpp
-bool NetworkLib::sessionLock(Session& session)
+bool NetworkLib::tryIncIoCount(Session& session)
 {
 	const int64_t count = _InterlockedIncrement64(&session.mIoCount);
 	return (count & RELEASE_FLAG) == 0; // 해제 중·빈 슬롯이면 실패 - 올린 1은 되돌리지 않는다
@@ -63,7 +63,7 @@ void NetworkLib::postReleasePQCS(Session& session)
 }
 
 // acceptSession - allocSession이 새 mID를 쓴 뒤
-InterlockedExchange64(&session->mIoCount, 1); // 표시와 실패한 sessionLock이 남긴 값을 함께 지우고 수락 몫을 잡는다
+InterlockedExchange64(&session->mIoCount, 1); // 표시와 실패한 tryIncIoCount이 남긴 값을 함께 지우고 수락 몫을 잡는다
 ```
 
 (실제 코드에서 주석과 변수 선언만 줄였다.)
